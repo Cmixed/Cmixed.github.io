@@ -8,10 +8,9 @@ import { describe, expect, it } from 'vite-plus/test';
  * 浅 → 深 → 跟随系统 → 浅。原来的两态钮 + 设置里一行「跟随浏览器深浅主题开关」
  * 合并成这一颗：设置行删掉，因为钮自己就是入口；而「跟随」与「手动」在配色上
  * 可能完全相同（手动深 vs 跟随·系统深），所以必须拆成两个属性：
- *   data-theme      配色（light / dark），CSS 全靠它
- *   data-theme-mode 来源（light / dark / auto），钮上亮哪一格靠它
- * 钮上只有三格：日 / 月 / A（Auto）。曾经试过「日 / 月 + 角标点」，但 32px 钮里
- * 图标外侧只剩约 5px，字母塞不进去、圆点又会被读成通知 —— 这条路已经封掉。
+ *   data-theme      配色（light / dark），全站颜色与钮上的日 / 月都认它
+ *   data-theme-mode 来源（light / dark / auto），钮上那颗上标 A 认它
+ * 四种图标 = 日 / 月 / 日+A / 月+A。A 是叠在图标右上角的元素，不替代图标。
  */
 const ROOT = join(import.meta.dirname, '..', '..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf-8');
@@ -45,32 +44,38 @@ describe('三态主题钮', () => {
     expect(theme).not.toContain('const NEXT: Record<Mode, Mode>');
   });
 
-  it('配色与来源分开写，四种视觉才立得住', () => {
+  it('配色与来源分开写，四种图标才立得住', () => {
     // 两个属性一起落
     expect(theme).toContain("h.setAttribute('data-theme', theme)");
     expect(theme).toContain("h.setAttribute('data-theme-mode', next)");
-    // 上台的是哪个图标只认来源：日 / 月 / A 三格
+    // 日 / 月只看配色 —— 它回答的就是「现在是什么颜色」
+    expect(css).toContain('[data-theme="light"] .theme-toggle .sun-icon');
+    expect(css).toContain('[data-theme="dark"] .theme-toggle .moon-icon');
+    // A 只看来源 —— 它回答的是「这个颜色是跟随来的还是手选的」
     expect(css).toContain('[data-theme-mode="auto"] .theme-toggle .auto-icon');
-    expect(css).toContain('[data-theme-mode="light"] .theme-toggle .sun-icon');
-    expect(css).toContain('[data-theme-mode="dark"] .theme-toggle .moon-icon');
-    // 图标不再随配色翻面：那是旧的两态写法
-    expect(css).not.toContain('[data-theme="light"] .theme-toggle .sun-icon');
   });
 
-  it('第三格是字母 A，不是角标圆点', () => {
-    /* 角标那条路走不通：32px 钮里 16px 图标之外只剩约 5px 可见空间，
-       字母缩到那个尺寸低于可读阈值，能塞进去的只剩一颗实心点 ——
-       而那正是通知角标的形状。第三态因此整颗换成 A。 */
+  it('A 是叠在图标上的元素，四种图标而不是三种', () => {
+    /* 两版错误都记在这里：
+       ① 右上角一颗实心点 —— 位置 + 形状 + 强调色 = 通知角标，读成「有消息」；
+       ② 第三态整颗换成 A —— 图标没了，配色也没了，只剩「模式」。
+       正解是两者同时在场：图标管配色，A 管来源。 */
     expect(css).not.toContain('.theme-auto');
-    expect(css).not.toContain('background-color: var(--ink-accent)');
+    // 自动态图标让位给 A：三个变量改写，四个状态共用同一串 transform
+    expect(css).toContain('--icon-x: -5.5px');
+    expect(css).toContain('--icon-y: 5.5px');
+    expect(css).toContain('--icon-scale: 0.69');
+    expect(css).toContain('translate(var(--icon-x), var(--icon-y))');
+    // A 比图标小一档，线宽反向补偿
+    expect(css).toContain('.theme-toggle .auto-icon svg');
+    expect(css).toContain('width: 11px');
+    expect(css).toContain('stroke-width: 2.6');
     // 画成路径：SVG 文字要等字体、字重随平台变
     expect(icons).toContain('auto: ');
     expect(icons).not.toContain('<text');
-    // 三格共用同一套交叉动画，只有 A 不旋转（字形转 150° 像渲染出错）
+    // 字形不旋转（转 150° 像渲染出错），只淡入 + 放大
     expect(css).toContain('.theme-toggle .auto-icon {');
-    expect(css).toContain('transform: scale(0.55);');
-    // 脚本没跑起来时钮上仍有图标（退回暗色那格）
-    expect(css).toContain(':root:not([data-theme-mode]) .theme-toggle .moon-icon');
+    expect(css).toContain('transform: translate(5.5px, -5.5px) scale(0.5);');
   });
 
   it('七个页面都有第三格，不会漏页', () => {

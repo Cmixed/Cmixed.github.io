@@ -710,11 +710,15 @@ body::before {
     transform: scaleX(1);
 }
 
-/* 三态：日 / 月 / A，同一位置交叉，一颗钮走完三个档位。
-   图标说「现在在哪个模式」，不再另挂角标 —— 32px 的钮里，16px 图标之外只剩
-   约 5px 的一圈可见空间（50% 圆角还会再切掉四角），任何字母缩到那个尺寸都在
-   可读阈值以下；能塞进去的只剩一颗实心小点，而那正好是通知角标的形状，
-   会被读成「有消息」。所以第三态换成一整颗字母 A（Auto），与日 / 月同重量。 */
+/* 三态主题钮：四种图标 = 日 / 月 / 日+A / 月+A。
+   图标回答「现在是什么颜色」，右上角的 A 回答「这个颜色是跟随来的还是手选的」。
+   两者正交，所以配色相同的「手动深」与「跟随 · 系统深」在钮上仍分得开。
+
+   32px 圆钮里图标是 16px、外面只剩约 5px 一圈（50% 圆角还会再切掉四角），
+   A 没地方平放 —— 所以自动态让图标**缩小并退到左下**，把右上角让出来。
+   图标 11px（0.69）+ A 11px，两者沿 45° 对角排布、中心距 15.56px：
+   各自的"中心到最远角"都正好是 15.56，落在半径 16 的圆内且互不相交。
+   这就是 32px 圆里 A 能做到的最大尺寸（墨迹 5.7×6.8px）；要更大只能把钮加宽。 */
 .theme-toggle {
     position: relative;
     width: 32px;
@@ -731,6 +735,11 @@ body::before {
     transition: background var(--transition-speed),
         transform 160ms var(--spring-press);
     -webkit-tap-highlight-color: transparent;
+    /* 让位的三个量：默认不偏移、不缩放（手动态图标居中满尺寸）。
+       自动态改写这三个变量，日 / 月 / A 只读它们，不各写一套 transform。 */
+    --icon-x: 0px;
+    --icon-y: 0px;
+    --icon-scale: 1;
 }
 
 /* 按下去也弹一下，跟右下角那组按钮同一套 */
@@ -769,38 +778,61 @@ body::before {
     stroke-width: 2.2;
 }
 
-/* 三格默认都在台下：日从左侧转进来、月从右侧、A 只缩放不转
-   —— 字形转 150° 读起来像渲染出错，不像一次切换。 */
+/* 自动态：图标让位（缩小到 0.69 并左移下移 5.5px），A 在右上角现身。
+   位移是 16px 按钮坐标下的绝对值：图标中心从 (16,16) 走到 (10.5,21.5)。 */
+[data-theme-mode="auto"] .theme-toggle {
+    --icon-x: -5.5px;
+    --icon-y: 5.5px;
+    --icon-scale: 0.69;
+}
+
+/* 台下：日从左侧转进来、月从右侧，各自缩到 0.35。
+   translate 写在最前（外层的坐标系），所以 rotate / scale 仍绕图标自身中心。 */
 .theme-toggle .sun-icon {
     opacity: 0;
-    transform: rotate(-150deg) scale(0.35);
+    transform: translate(var(--icon-x), var(--icon-y)) rotate(-150deg)
+        scale(calc(var(--icon-scale) * 0.35));
 }
 
 .theme-toggle .moon-icon {
     opacity: 0;
-    transform: rotate(150deg) scale(0.35);
+    transform: translate(var(--icon-x), var(--icon-y)) rotate(150deg)
+        scale(calc(var(--icon-scale) * 0.35));
 }
 
-.theme-toggle .auto-icon {
-    opacity: 0;
-    transform: scale(0.55);
-}
-
-/* 谁上台只看 data-theme-mode（来源）。data-theme 只管配色 ——
-   两者正交，所以「手动深」与「跟随 · 系统深」配色相同、图标不同，
-   这正是三态钮唯一能给出的区分。 */
-[data-theme-mode="light"] .theme-toggle .sun-icon,
-[data-theme-mode="dark"] .theme-toggle .moon-icon,
-[data-theme-mode="auto"] .theme-toggle .auto-icon {
+/* 谁上台只看配色：data-theme 就是"现在是什么颜色"，图标本来就该跟它。
+   「是不是跟随」交给 A，两件事各由各的属性管，CSS 里不交叉。 */
+[data-theme="light"] .theme-toggle .sun-icon,
+[data-theme="dark"] .theme-toggle .moon-icon {
     opacity: 1;
-    transform: rotate(0deg) scale(1);
+    transform: translate(var(--icon-x), var(--icon-y)) rotate(0deg) scale(var(--icon-scale));
 }
 
 /* 脚本没跑起来（没有 data-theme-mode）时退回暗色那格：:root 本来就是暗色，
    钮上至少得有个图标，不能因为拿不到状态就空着。 */
 :root:not([data-theme-mode]) .theme-toggle .moon-icon {
     opacity: 1;
-    transform: rotate(0deg) scale(1);
+    transform: translate(0, 0) rotate(0deg) scale(1);
+}
+
+/* 上标 A：固定停在右上角 (21.5, 10.5)，只做淡入 + 轻微放大。
+   字形不转 —— 字母转 150° 读起来像渲染出错，不像一次切换。 */
+.theme-toggle .auto-icon {
+    opacity: 0;
+    transform: translate(5.5px, -5.5px) scale(0.5);
+}
+
+.theme-toggle .auto-icon svg {
+    /* 11px 而不是 16px：这个小盒子里放不下满尺寸图标，而 A 的识别靠
+       "比周围少笔画"，不是靠大。线宽另加粗一档补偿缩小后的失重。 */
+    width: 11px;
+    height: 11px;
+    stroke-width: 2.6;
+}
+
+[data-theme-mode="auto"] .theme-toggle .auto-icon {
+    opacity: 1;
+    transform: translate(5.5px, -5.5px) scale(1);
 }
 
 @media (prefers-reduced-motion: reduce) {
