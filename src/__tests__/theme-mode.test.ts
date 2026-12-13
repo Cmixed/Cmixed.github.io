@@ -55,27 +55,32 @@ describe('三态主题钮', () => {
     expect(css).toContain('[data-theme-mode="auto"] .theme-toggle .auto-icon');
   });
 
-  it('A 是叠在图标上的元素，四种图标而不是三种', () => {
-    /* 两版错误都记在这里：
-       ① 右上角一颗实心点 —— 位置 + 形状 + 强调色 = 通知角标，读成「有消息」；
-       ② 第三态整颗换成 A —— 图标没了，配色也没了，只剩「模式」。
-       正解是两者同时在场：图标管配色，A 管来源。 */
+  it('A 是嵌在图标里的元素，四种图标而不是三种', () => {
+    /* 三版错解都记在这里，因为每一版看起来都很合理：
+       ① 右上角一颗 4px 实心点 —— 位置 + 形状 + 强调色 = 通知角标，读成「有消息」；
+       ② 第三态整颗换成 A —— 图标没了，配色也就没了；
+       ③ 图标缩小退到左下、A 挪到右上 —— 两半各自为政，看着割裂。
+       正解是 A 长在图标里：图标保持 16px 居中不动，只在自己右下角挖缺口。 */
     expect(css).not.toContain('.theme-auto');
-    // 自动态图标让位给 A：三个变量改写，四个状态共用同一串 transform
-    expect(css).toContain('--icon-x: -5.5px');
-    expect(css).toContain('--icon-y: 5.5px');
-    expect(css).toContain('--icon-scale: 0.69');
-    expect(css).toContain('translate(var(--icon-x), var(--icon-y))');
-    // A 比图标小一档，线宽反向补偿
-    expect(css).toContain('.theme-toggle .auto-icon svg');
-    expect(css).toContain('width: 11px');
-    expect(css).toContain('stroke-width: 2.6');
-    // 画成路径：SVG 文字要等字体、字重随平台变
+    // 图标不位移、不缩放 —— 让位交给 mask
+    expect(css).not.toContain('--icon-x');
+    expect(css).not.toContain('--icon-scale');
+    // 缺口用 mask 挖成真透明，不是盖一块底色（钮在导航里是透明的）
+    expect(css).toContain('mask-image: radial-gradient(');
+    expect(css).toContain('-webkit-mask-image: radial-gradient(');
+    expect(css).toContain('--knock-r: 4.8px');
+    // 缺口与 A 同心，A 才正好填住那块
+    expect(css).toContain('--knock-x: calc(50% + 5.5px)');
+    expect(css).toContain('--knock-y: calc(50% + 5.5px)');
+    expect(css).toContain('transform: translate(5.5px, 5.5px) scale(1)');
+    // A 撑满 24 画布，8px 盒子下才有 6.3px 墨迹
     expect(icons).toContain('auto: ');
+    expect(icons).toContain('M12 2.2 2.6 21.8');
     expect(icons).not.toContain('<text');
-    // 字形不旋转（转 150° 像渲染出错），只淡入 + 放大
-    expect(css).toContain('.theme-toggle .auto-icon {');
-    expect(css).toContain('transform: translate(5.5px, -5.5px) scale(0.5);');
+    expect(css).toContain('.theme-toggle .auto-icon svg');
+    expect(css).toContain('stroke-width: 3.2');
+    // 缺口瞬间出现，所以 A 的淡入要比图标快，否则先露一块空疮
+    expect(css).toContain('opacity 0.14s ease');
   });
 
   it('七个页面都有第三格，不会漏页', () => {
