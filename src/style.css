@@ -710,8 +710,11 @@ body::before {
     transform: scaleX(1);
 }
 
-/* Theme toggle：一颗圆钮，太阳和月亮在原地交叉 —— 不再有左右滑的滑块。
-   全站按钮都是圆角方，只有它是圆：方的「点一次就走」，圆的「双向状态」。 */
+/* 三态：日 / 月 / A，同一位置交叉，一颗钮走完三个档位。
+   图标说「现在在哪个模式」，不再另挂角标 —— 32px 的钮里，16px 图标之外只剩
+   约 5px 的一圈可见空间（50% 圆角还会再切掉四角），任何字母缩到那个尺寸都在
+   可读阈值以下；能塞进去的只剩一颗实心小点，而那正好是通知角标的形状，
+   会被读成「有消息」。所以第三态换成一整颗字母 A（Auto），与日 / 月同重量。 */
 .theme-toggle {
     position: relative;
     width: 32px;
@@ -761,64 +764,47 @@ body::before {
     width: 16px;
     height: 16px;
     display: block;
+    /* 比界面图标的 1.7 粗一档：日 / 月 / A 都是「状态」而不是「动作」，
+       13px 的可见尺寸下 1.7 会显得比相邻的搜索、设置轻。 */
     stroke-width: 2.2;
 }
 
-/* 跟随系统暗色时 data-theme 是空值（:root 就是暗色），默认给月亮 */
-.theme-toggle .moon-icon {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
-}
-
+/* 三格默认都在台下：日从左侧转进来、月从右侧、A 只缩放不转
+   —— 字形转 150° 读起来像渲染出错，不像一次切换。 */
 .theme-toggle .sun-icon {
     opacity: 0;
     transform: rotate(-150deg) scale(0.35);
 }
 
-[data-theme="light"] .theme-toggle .moon-icon {
+.theme-toggle .moon-icon {
     opacity: 0;
     transform: rotate(150deg) scale(0.35);
 }
 
-[data-theme="light"] .theme-toggle .sun-icon {
+.theme-toggle .auto-icon {
+    opacity: 0;
+    transform: scale(0.55);
+}
+
+/* 谁上台只看 data-theme-mode（来源）。data-theme 只管配色 ——
+   两者正交，所以「手动深」与「跟随 · 系统深」配色相同、图标不同，
+   这正是三态钮唯一能给出的区分。 */
+[data-theme-mode="light"] .theme-toggle .sun-icon,
+[data-theme-mode="dark"] .theme-toggle .moon-icon,
+[data-theme-mode="auto"] .theme-toggle .auto-icon {
     opacity: 1;
     transform: rotate(0deg) scale(1);
 }
 
-/* 三态的第三层：角标。日 / 月只回答「现在是什么颜色」，这颗点回答「这个颜色
-   从哪来」—— 有它就是在跟随系统，没有就是手动选的。
-   两者正交，才有四种视觉：☀ / ☾ / ☀• / ☾•。
-   量是试出来的：4px 点落在图标右上角外侧的空白里（图标 16px 居中占 8~24px，
-   点在 22~26px），既不压住笔画，也不会被 50% 圆角裁掉（圆半径 16，
-   点的中心到圆心 14.1px）。用 --primary-text 而不是装饰色 —— 它是状态，不是花纹。 */
-.theme-auto {
-    position: absolute;
-    /* 按比例而不是固定像素：触屏档的钮是 36px，用 6px 会让点往里挤 */
-    top: 19%;
-    right: 19%;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    /* 与图标同色：角标和日 / 月是一组状态，不该比它们更亮或更暗 */
-    background-color: var(--ink-accent);
-    opacity: 0;
-    transform: scale(0.4);
-    transition:
-        opacity 0.2s ease,
-        transform 0.34s var(--spring-press);
-    pointer-events: none;
-}
-
-/* 「手动深 → 跟随 · 系统深」那次点击配色不变，全靠这颗点出现来回应 ——
-   所以它带一点缩放入场，而不是直接 opacity 渐变。 */
-[data-theme-mode="auto"] .theme-toggle .theme-auto {
+/* 脚本没跑起来（没有 data-theme-mode）时退回暗色那格：:root 本来就是暗色，
+   钮上至少得有个图标，不能因为拿不到状态就空着。 */
+:root:not([data-theme-mode]) .theme-toggle .moon-icon {
     opacity: 1;
-    transform: scale(1);
+    transform: rotate(0deg) scale(1);
 }
 
 @media (prefers-reduced-motion: reduce) {
     .theme-icon { transition: none; }
-    .theme-auto { transition: none; }
 }
 
 /* 设置按钮（fab.ts 插在主题钮左侧）：外观沿用主题圆钮的材质，
