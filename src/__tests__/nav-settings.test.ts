@@ -50,10 +50,10 @@ describe('导航右组', () => {
     expect(css).toContain('.nav-tools .settings-toggle');
   });
 
-  it('设置面板是六行 role=switch，状态写回 localStorage', () => {
+  it('设置面板是五行 role=switch，状态写回 localStorage', () => {
     expect(fab).toContain("settingsPanel.className = 'nav-settings'");
     expect(fab).toContain('role="switch"');
-    for (const key of ['themeFollow', 'dock', 'pins', 'dockPages', 'outline', 'railDismiss']) {
+    for (const key of ['dock', 'pins', 'dockPages', 'outline', 'railDismiss']) {
       expect(fab).toContain(`data-setting="${key}"`);
     }
     expect(fab).toContain('localStorage.getItem(DOCK_KEY)');

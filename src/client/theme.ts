@@ -1,21 +1,17 @@
 /* 主题初始化 / 切换。这个文件在 <head> 里同步执行：
    必须在首帧之前把 data-theme、data-daylight 定下来，否则会闪。
-   源码用 TS 写（受 tsc 检查），构建时由 scripts/client-scripts.ts 编译成 dist/theme.js。 */
+   源码用 TS 写（受 tsc 检查），构建时由 scripts/client-scripts.ts 编译成 dist/theme.js。
+
+   三态（2026-12-13 晚）：浅 → 深 → 跟随系统 → 浅。
+   状态拆成两个属性，才有四种视觉：
+     - `data-theme`      实际生效的配色（light / dark）—— CSS 全靠它
+     - `data-theme-mode` 这个配色从哪来（light / dark / auto）—— 只给角标用
+   于是「跟随系统 · 当前深色」与「手动深色」是同一套颜色、不同角标。
+   设置面板里不再有「跟随系统」那一行：三态钮自己就是入口。 */
 (() => {
   const h = document.documentElement;
   const systemDark = matchMedia('(prefers-color-scheme: dark)');
-  /* 「跟随浏览器深浅主题」默认开，设置面板里可以关（`railDismiss` 之后第二件
-     由偏好决定的行为）。取反存：没有这个键就是跟随 —— 开关上线之前的老访客
-     本来就在跟随系统，不该因为这段代码而停在某一套配色上。 */
-  const FOLLOW_KEY = 'themeFollow';
-  let follow = true;
-  let stored: string | null = null;
-  try {
-    follow = localStorage.getItem(FOLLOW_KEY) !== 'off';
-    stored = localStorage.getItem('theme');
-  } catch {
-    // 隐私模式 / 站点数据被禁：两处都按默认走（跟随系统）
-  }
+
   // 早期版本提供过「手动降级动效」开关，现已移除；清掉遗留的开关状态，
   // 避免旧访客的 localStorage 里留无用键。动效统一完整播放，
   // 仅当系统级 prefers-reduced-motion 生效时由 CSS 降级。
@@ -25,58 +21,123 @@
     // 隐私模式等场景下 localStorage 不可用，忽略即可
   }
 
+  type Mode = 'light' | 'dark' | 'auto';
+  const MODE_KEY = 'themeMode';
+  const isMode = (v: string | null): v is Mode => v === 'light' || v === 'dark' || v === 'auto';
+
+  /** 首次读状态，顺带吃掉两代旧存储形态，读完立刻落成新键并清掉旧键。
+   *
+   *  1) 更早：只有 `theme`（手选过就写它；系统换色会覆盖，但语义上仍是手选）
+   *  2) 上一版：`themeFollow` = 'on' | 'off' + `theme`
+   *  两代都还原成「用户当时看到的那套颜色」，不要把他手选过的配色悄悄丢回跟随 ——
+   *  升级后第一眼必须还是原来那套，否则会以为设置被重置了。
+   *  迁移结果直接写进 `themeMode`：只删旧键不写新键的话，下次加载三键皆空会被
+   *  判成默认（跟随），手选过的深色就丢了。 */
+  function readMode(): Mode {
+    try {
+      const fresh = localStorage.getItem(MODE_KEY);
+      if (isMode(fresh)) return fresh;
+      const follow = localStorage.getItem('themeFollow');
+      const legacy = localStorage.getItem('theme');
+      let migrated: Mode | null = null;
+      if (follow === 'off') migrated = legacy === 'light' ? 'light' : 'dark';
+      else if (follow === 'on') migrated = 'auto';
+      else if (legacy === 'light' || legacy === 'dark') migrated = legacy;
+      if (!migrated) return 'auto';
+      localStorage.setItem(MODE_KEY, migrated);
+      localStorage.removeItem('themeFollow');
+      localStorage.removeItem('theme');
+      return migrated;
+    } catch {
+      // 隐私模式 / 站点数据被禁：按默认（跟随）走
+    }
+    return 'auto';
+  }
+
+  let mode: Mode = readMode();
+
   /** 屏上正在生效的主题。属性由本脚本在首帧前写入，读不到才按 :root 的暗色兜底。 */
-  function current(): string {
+  function current(): 'light' | 'dark' {
     return h.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   }
 
-  /** 该显示哪一套：跟随时由媒体查询决定，关掉之后只看手动选择。 */
-  function resolve(): string {
-    if (follow) return systemDark.matches ? 'dark' : 'light';
-    return stored === 'light' ? 'light' : 'dark';
+  /** 某个状态下该显示哪一套配色。跟随时由媒体查询决定，手动态就是它自己。 */
+  function colourFor(m: Mode): 'light' | 'dark' {
+    if (m !== 'auto') return m;
+    return systemDark.matches ? 'dark' : 'light';
   }
 
-  /* 两套来源都落成**显式属性**：暗色也写 'dark'，不再用「没有属性」表示暗色。
-     否则「跟随」一关，「没选过」与「选了暗色」就分不出来 —— 前者要跟系统，
-     后者不该动。CSS 侧没有依赖空值的选择器（只有 `[data-theme="light"]` 覆盖
-     与 `[data-theme="dark"]` 的图片规则），显式写 'dark' 渲染结果不变。 */
-  function applyTheme(t: string, persist = true): void {
-    h.setAttribute('data-theme', t);
+  /** 当前生效的配色。 */
+  function resolve(): 'light' | 'dark' {
+    return colourFor(mode);
+  }
+
+  /* 三态两色（浅 / 深 / 跟随），按鸽巢原理必然有一条边「点了不变色」。
+     关键是别让那条边落在第一次点击上（新访客默认在跟随，一上来就点空会以为钮坏了）。
+     所以循环的起点按系统色旋转 —— 从跟随出发先切到「当前色的相反色」：
+       系统浅：跟随 → 深 → 浅 → 跟随
+       系统深：跟随 → 浅 → 深 → 跟随
+     连点前两下必然换色，第三下是「回到跟随」：若系统色恰等于当前色，不变也符合
+     预期（用户本来就是回来跟随的）。三态全可达，且闭环。 */
+  function nextMode(): Mode {
+    const sys: 'light' | 'dark' = systemDark.matches ? 'dark' : 'light';
+    if (mode === 'auto') return sys === 'light' ? 'dark' : 'light';
+    if (mode === 'light') return sys === 'light' ? 'auto' : 'dark';
+    return sys === 'dark' ? 'auto' : 'light';
+  }
+
+  const WORD: Record<'light' | 'dark', string> = { light: '浅色', dark: '深色' };
+
+  /** 钮上的一句话：当前是什么、点一下会变成什么。
+   *
+   *  三态钮没有文字标签，aria-label 是唯一的完整说明，必须写到「下一步」。
+   *  自动态要说「改为手动浅色」而不是「切到浅色」：当系统本来就是浅色时，
+   *  点完颜色并不变（3 个态只有 2 种颜色，这条边避不开），变的是来源 ——
+   *  文案照实说，才不会读出一句自相矛盾的话。 */
+  function label(next: Mode): string {
+    const now = current();
+    const from = mode === 'auto' ? `跟随系统 · ${WORD[now]}` : WORD[now];
+    const to = next === 'auto' ? '跟随系统深浅' : `手动${WORD[next]}`;
+    return `切换主题：当前${from}，点击${to}`;
+  }
+
+  function syncToggle(): void {
+    const btn = document.getElementById('themeToggle');
+    if (btn) btn.setAttribute('aria-label', label(nextMode()));
+  }
+
+  /** 落状态。两个属性永远一起写：颜色与来源分开，才不会出现「配色是深的、
+   *  角标说在跟随浅色」。 */
+  function apply(next: Mode, persist = true): void {
+    mode = next;
+    const theme = resolve();
+    h.setAttribute('data-theme', theme);
+    h.setAttribute('data-theme-mode', next);
+    syncToggle();
     if (persist) {
-      stored = t;
       try {
-        localStorage.setItem('theme', t);
+        localStorage.setItem(MODE_KEY, next);
       } catch {
         // 隐私模式等场景下 localStorage 不可用，忽略即可
       }
     }
-    /* 只广播「结果是哪一套」：页脚那行 © Dark / Light 在 main.ts 里跟着改，
-       它不该再自己听媒体查询 —— 关掉跟随之后，系统怎么变都与页面无关。 */
-    document.dispatchEvent(new CustomEvent('themechange', { detail: { theme: t, follow } }));
+    /* 只广播「结果 + 来源」：页脚那行 © … · Dark 与文章页的代码高亮都跟着这里走，
+       它们不该自己听媒体查询 —— 跟随时系统怎么变，由本文件统一决定。 */
+    document.dispatchEvent(new CustomEvent('themechange', { detail: { theme, mode: next } }));
   }
 
-  /** 开关「跟随」：打开立刻回到系统的深浅，关掉则停在当前这套并记成手动选择。 */
-  function setFollow(on: boolean): void {
-    if (follow === on) return;
-    follow = on;
-    h.dataset.themeFollow = on ? 'on' : 'off';
-    try {
-      localStorage.setItem(FOLLOW_KEY, on ? 'on' : 'off');
-    } catch {
-      // 同上
-    }
-    /* 关掉时重画的还是当前那一套（值不变、不会有过渡），但会把它写进
-       localStorage['theme'] —— 下次打开浏览器不必再问系统。 */
-    applyTheme(on ? resolve() : current(), !on);
-    document.dispatchEvent(new CustomEvent('themefollowchange', { detail: { follow } }));
+  apply(mode, false);
+  /* 本脚本在 <head> 同步执行，那一刻 #themeToggle 还没被解析出来，
+     上面这一句只能落属性、写不到 aria-label。按钮出现后补一次 ——
+     否则读屏用户听到的是模板里那句静态的「切换主题」，没有当前态。 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncToggle, { once: true });
+  } else {
+    syncToggle();
   }
-
-  h.dataset.themeFollow = follow ? 'on' : 'off';
-  h.setAttribute('data-theme', resolve());
   systemDark.addEventListener('change', () => {
-    // 关掉跟随之后，系统怎么变都不关页面的事
-    if (!follow) return;
-    applyTheme(resolve(), false);
+    // 只看「是不是跟随」：手动档不该被系统换色打断
+    if (mode === 'auto') apply(mode, false);
   });
 
   // 时段柔光：按本地时间给背景加一层极淡的色相偏移（CSS 里按 html[data-daylight] 取色）。
@@ -112,7 +173,7 @@
   // 揭示期间要临时挂 html.vt：View Transition 抓「新快照」是在下一帧，
   // 如果 body/nav 的 background 过渡正在跑，新快照抓到的是过渡起点（旧颜色），
   // 揭示出来就什么都没变 —— 这条是让整个效果成立的关键。
-  function reveal(btn: Element | null, t: string): void {
+  function reveal(btn: Element | null, next: Mode): void {
     let x = innerWidth;
     let y = 0;
     if (btn) {
@@ -126,7 +187,7 @@
     h.style.setProperty('--vt-r', radius + 'px');
     h.classList.add('vt');
     const vt = document.startViewTransition(() => {
-      applyTheme(t);
+      apply(next);
     });
     vt.finished
       .finally(() => {
@@ -138,34 +199,26 @@
       });
   }
 
-  /** 设置面板（`fab.ts`，另一个 bundle）唯一的入口：读状态、改状态。
-   *  两个脚本没有共享模块，`<html data-theme-follow>` 是给「初始那一帧」用的，
-   *  运行时改值必须走这里 —— 否则媒体查询那条听不到开关的变化。 */
-  window.themeFollow = { get: () => follow, set: setFollow };
-
   window.toggleTheme = (): string => {
-    // 当前主题读「实际生效」的那个属性：它在首帧前就被写成显式值，
-    // 不再靠「没有属性 = 暗色」推断（那套写法在跟随关闭后就分不清来源了）。
-    const base = current();
-    const t = base === 'dark' ? 'light' : 'dark';
-    /* 手动切换 = 明确的个人选择，跟随系统随之关掉（设置面板那一行同步变成关）。
-       不关的话，下一次系统切深浅会把刚选好的这一套直接抹掉。 */
-    if (follow) setFollow(false);
-    if (canViewTransition && !reduceMotion.matches) {
+    const next = nextMode();
+    /* 只有配色真的会变才播整页揭示：从「手动深」切到「跟随 · 系统深」时颜色没动，
+       播一次全屏刷会让人以为点错了。这时角标那一层自己动，就是反馈。 */
+    const recolour = resolve() !== colourFor(next);
+    if (recolour && canViewTransition && !reduceMotion.matches) {
       try {
-        reveal(document.getElementById('themeToggle'), t);
+        reveal(document.getElementById('themeToggle'), next);
       } catch {
         // 个别实现对 startViewTransition 的支持不完整（调用即抛），
         // 这时必须保证「主题切了」这件事仍然发生，再补上掠光回落。
-        applyTheme(t);
+        apply(next);
         playSheen();
       }
     } else {
-      applyTheme(t);
+      apply(next);
       // 系统级「降低动效」时不播掠光；没有 View Transition 的浏览器用它当回落
-      if (!reduceMotion.matches) playSheen();
+      if (recolour && !reduceMotion.matches) playSheen();
     }
-    return t;
+    return resolve();
   };
 })();
 

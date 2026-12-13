@@ -75,19 +75,23 @@ const themeToggle = document.getElementById('themeToggle') as HTMLButtonElement;
 const html = document.documentElement;
 const footerStatus = document.getElementById('footerStatus') as HTMLElement;
 
-function updateThemeText(theme: string): void {
+/** 页脚那行 © 是「跟随」唯一的文字出口：角标只表达「有来源」，说不清是哪种来源。
+ *  手动态只写 Light / Dark；自动态前面挂 Auto —— 两者都要，因为配色相同时
+ *  （手动深 vs 跟随·系统深）光看颜色分不出区别。 */
+function updateThemeText(): void {
   /* 状态条留给「Available for opportunities」：它是人的状态，不是主题状态。
      主题已经在开关和页脚的 © 行里表达，hero 里再写一遍 Light / Dark 只是重复。 */
-  footerStatus.textContent = theme === 'light' ? '© 2026 cmixed · Light' : '© 2026 cmixed · Dark';
+  const light = html.getAttribute('data-theme') === 'light';
+  const auto = html.getAttribute('data-theme-mode') === 'auto';
+  footerStatus.textContent = `© 2026 cmixed · ${auto ? 'Auto · ' : ''}${light ? 'Light' : 'Dark'}`;
 }
 
-updateThemeText(html.getAttribute('data-theme') || 'dark');
+updateThemeText();
 
 themeToggle.addEventListener('click', () => {
   document.body.classList.add('theme-transitioning');
   try {
-    const newTheme = window.toggleTheme();
-    updateThemeText(newTheme);
+    window.toggleTheme();
   } finally {
     setTimeout(() => {
       document.body.classList.remove('theme-transitioning');
@@ -95,12 +99,9 @@ themeToggle.addEventListener('click', () => {
   }
 });
 
-/* 主题可能来自手动选择，也可能是「跟随系统」时系统换的 —— 只有 theme.js 知道
-   最终结果，这里等它广播，不再自己听媒体查询（关掉跟随后，系统怎么变都与
-   页面无关，页脚那行再跟着变就对不上实际配色了）。 */
-document.addEventListener('themechange', () => {
-  updateThemeText(html.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
-});
+/* 主题有两条来源（手动 / 跟随系统时系统换色），只有 theme.js 知道最终结果。
+   这里等它广播，不再自己听媒体查询 —— 否则手动档会被系统换色带偏。 */
+document.addEventListener('themechange', updateThemeText);
 
 const texts = [
   'Modern C++ Developer',

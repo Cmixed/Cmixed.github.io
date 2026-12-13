@@ -1,0 +1,110 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vite-plus/test';
+
+/**
+ * 三态主题钮（2026-12-13 晚）。
+ *
+ * 浅 → 深 → 跟随系统 → 浅。原来的两态钮 + 设置里一行「跟随浏览器深浅主题开关」
+ * 合并成这一颗：设置行删掉，因为钮自己就是入口；而「跟随」与「手动」在配色上
+ * 可能完全相同（手动深 vs 跟随·系统深），所以必须拆成两个属性：
+ *   data-theme      配色（light / dark），CSS 全靠它
+ *   data-theme-mode 来源（light / dark / auto），角标靠它
+ * 四种视觉由此交叉得出：☀ / ☾ / ☀• / ☾•。
+ */
+const ROOT = join(import.meta.dirname, '..', '..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf-8');
+const theme = read('src/client/theme.ts');
+const css = read('src/style.css');
+const fab = read('src/client/fab.ts');
+const main = read('src/main.ts');
+
+/** 带主题钮的七个页面：少一个就会有一套页面停在两态上。 */
+const PAGES = [
+  'index.html',
+  'blog/index.html',
+  'blog/template/post.html',
+  'blog/template/404.html',
+  'nook/index.html',
+  'nook/template/detail.html',
+  'nook/404.html',
+];
+
+describe('三态主题钮', () => {
+  it('循环随系统色旋转：前两次点击必定换色', () => {
+    /* 三态两色，必有一条「点了不变色」的边。它只能落在第三次（回到跟随）——
+       落在第一次的话，新访客默认在跟随、一上来就点空，会以为钮坏了。 */
+    expect(theme).toContain('function nextMode(): Mode');
+    expect(theme).toContain("if (mode === 'auto') return sys === 'light' ? 'dark' : 'light';");
+    expect(theme).toContain("if (mode === 'light') return sys === 'light' ? 'auto' : 'dark';");
+    expect(theme).toContain("return sys === 'dark' ? 'auto' : 'light';");
+    expect(theme).toContain('const next = nextMode();');
+    // 自动态的下一步必须与当前配色不同
+    expect(theme).not.toContain('const NEXT: Record<Mode, Mode>');
+  });
+
+  it('配色与来源分开写，四种视觉才立得住', () => {
+    // 两个属性一起落
+    expect(theme).toContain("h.setAttribute('data-theme', theme)");
+    expect(theme).toContain("h.setAttribute('data-theme-mode', next)");
+    // 角标只认来源，日 / 月只认配色
+    expect(css).toContain('[data-theme-mode="auto"] .theme-toggle .theme-auto');
+    expect(css).toContain('[data-theme="light"] .theme-toggle .sun-icon');
+    // 角标是状态点，不是装饰：与图标同用强调角色色
+    expect(css).toContain('background-color: var(--ink-accent)');
+  });
+
+  it('七个页面都有角标，不会漏页', () => {
+    for (const p of PAGES) {
+      const html = read(p);
+      expect(html, `${p} 缺角标`).toContain('<span class="theme-auto" aria-hidden="true"></span>');
+      // 角标必须排在两个图标之后：.theme-icon 是 inset:0 的层，排在它前面会被盖住
+      expect(html.indexOf('theme-auto')).toBeGreaterThan(html.indexOf('theme-icon sun-icon'));
+    }
+  });
+
+  it('手动档不听系统换色，跟随时才落状态', () => {
+    expect(theme).toContain("if (mode === 'auto') apply(mode, false);");
+    // 配色没变的那次点击不播整页揭示（只有角标动）
+    expect(theme).toContain('const recolour = resolve() !== colourFor(next);');
+  });
+
+  it('老存储形态还原成「当时看到的那套颜色」，并清掉旧键', () => {
+    // 上一版：themeFollow='off' → 手动，取值看 theme
+    expect(theme).toContain(
+      "if (follow === 'off') migrated = legacy === 'light' ? 'light' : 'dark';"
+    );
+    // 更早：只有 theme 有值就是手选（不能被悄悄丢回跟随）
+    expect(theme).toContain("else if (legacy === 'light' || legacy === 'dark') migrated = legacy;");
+    expect(theme).toContain("const MODE_KEY = 'themeMode'");
+    // 迁移结果必须立刻落成新键：只删旧键会让下次加载三键皆空、手选被丢
+    expect(theme).toContain('localStorage.setItem(MODE_KEY, migrated);');
+    expect(theme).toContain("localStorage.removeItem('themeFollow')");
+    expect(theme).toContain("localStorage.removeItem('theme')");
+  });
+
+  it('按钮晚于脚本出现，aria-label 要在 DOM 就绪后补写', () => {
+    // theme.js 在 <head> 同步跑，那一刻 #themeToggle 还不存在
+    expect(theme).toContain("document.addEventListener('DOMContentLoaded', syncToggle");
+    // 文案不许出现「切到浅色」这种与当前态矛盾的说法（自动态要说「改为手动」）
+    expect(theme).toContain('`手动${WORD[next]}`');
+  });
+
+  it('设置面板回到五行，不再有跟随开关', () => {
+    expect(fab).not.toContain('data-setting="themeFollow"');
+    expect(fab).not.toContain('themeFollow');
+    for (const key of ['dock', 'pins', 'dockPages', 'outline', 'railDismiss']) {
+      expect(fab).toContain(`data-setting="${key}"`);
+    }
+  });
+
+  it('页脚与代码高亮都跟着广播，不各听媒体查询', () => {
+    // 「跟随」唯一的文字出口：配色相同时只有这行分得出手动 / 自动
+    expect(main).toContain("auto ? 'Auto · ' : ''");
+    expect(main).toContain("document.addEventListener('themechange', updateThemeText)");
+    // 文章页的 hljs 主题同理
+    const post = read('blog/template/post.html');
+    expect(post).toContain("document.addEventListener('themechange'");
+    expect(post).not.toContain("matchMedia('(prefers-color-scheme:dark)')");
+  });
+});

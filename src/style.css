@@ -785,8 +785,40 @@ body::before {
     transform: rotate(0deg) scale(1);
 }
 
+/* 三态的第三层：角标。日 / 月只回答「现在是什么颜色」，这颗点回答「这个颜色
+   从哪来」—— 有它就是在跟随系统，没有就是手动选的。
+   两者正交，才有四种视觉：☀ / ☾ / ☀• / ☾•。
+   量是试出来的：4px 点落在图标右上角外侧的空白里（图标 16px 居中占 8~24px，
+   点在 22~26px），既不压住笔画，也不会被 50% 圆角裁掉（圆半径 16，
+   点的中心到圆心 14.1px）。用 --primary-text 而不是装饰色 —— 它是状态，不是花纹。 */
+.theme-auto {
+    position: absolute;
+    /* 按比例而不是固定像素：触屏档的钮是 36px，用 6px 会让点往里挤 */
+    top: 19%;
+    right: 19%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    /* 与图标同色：角标和日 / 月是一组状态，不该比它们更亮或更暗 */
+    background-color: var(--ink-accent);
+    opacity: 0;
+    transform: scale(0.4);
+    transition:
+        opacity 0.2s ease,
+        transform 0.34s var(--spring-press);
+    pointer-events: none;
+}
+
+/* 「手动深 → 跟随 · 系统深」那次点击配色不变，全靠这颗点出现来回应 ——
+   所以它带一点缩放入场，而不是直接 opacity 渐变。 */
+[data-theme-mode="auto"] .theme-toggle .theme-auto {
+    opacity: 1;
+    transform: scale(1);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .theme-icon { transition: none; }
+    .theme-auto { transition: none; }
 }
 
 /* 设置按钮（fab.ts 插在主题钮左侧）：外观沿用主题圆钮的材质，
