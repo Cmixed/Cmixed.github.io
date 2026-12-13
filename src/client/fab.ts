@@ -79,6 +79,8 @@
     /* 点完收起：面板边缘 + 向左折的箭头，读成「把这块收回去」。 */
     collapse:
       '<path d="M19.2 5.4v13.2"/><path d="M14.4 12H4.8"/><path d="m9.6 7.2-4.8 4.8 4.8 4.8"/>',
+    /* 跟随系统：一个圆，右半边实心 —— 「一半明一半暗」，和主题钮的月/日不重复。 */
+    auto: '<circle cx="12" cy="12" r="7.6"/><path d="M12 4.4a7.6 7.6 0 0 1 0 15.2Z" fill="currentColor" stroke="none"/>',
   } as const;
 
   type IconName = keyof typeof ICONS;
@@ -442,6 +444,11 @@
   settingsPanel.setAttribute('aria-label', '站点设置');
   settingsPanel.innerHTML = `
     <div class="nav-settings-title">站点设置</div>
+    <button type="button" class="settings-row" role="switch" aria-checked="true" data-setting="themeFollow">
+      <span class="settings-row-icon">${svg('auto')}</span>
+      <span class="settings-row-text"><span class="settings-row-label">跟随浏览器深浅主题</span><span class="settings-row-hint">系统切换深浅色时页面跟着变；手动点主题钮会自动关掉</span></span>
+      <span class="settings-switch" aria-hidden="true"></span>
+    </button>
     <button type="button" class="settings-row" role="switch" aria-checked="true" data-setting="dock">
       <span class="settings-row-icon">${svg('dock')}</span>
       <span class="settings-row-text"><span class="settings-row-label">显示导航坞</span><span class="settings-row-hint">底部居中的跨页入口与本页工具</span></span>
@@ -474,12 +481,22 @@
   const DOCK_PAGES_KEY = 'dockPages';
   const OUTLINE_KEY = 'outline';
   const RAIL_DISMISS_KEY = 'railDismiss';
-
   function setRow(key: string, on: boolean): void {
     settingsPanel
       .querySelector<HTMLElement>(`.settings-row[data-setting="${key}"]`)
       ?.setAttribute('aria-checked', String(on));
   }
+
+  /* 「跟随浏览器深浅」的状态活在 theme.js 里（它在 <head> 跑，是首帧前唯一知道
+     系统偏好的那个脚本）。这里只调它的口子，不自己读 prefers-color-scheme ——
+     两边各读一份，关掉跟随后就会出现「开关说关、页面还在跟系统」的分裂。 */
+  const themeFollow = window.themeFollow;
+  setRow('themeFollow', themeFollow?.get() ?? true);
+  /* 主题钮 / T 键手动切深浅时，theme.js 会把跟随关掉并广播。面板正开着的话
+     那一行要立刻跟着变，否则用户会以为开关点了个寂寞。 */
+  document.addEventListener('themefollowchange', () => {
+    setRow('themeFollow', themeFollow?.get() ?? false);
+  });
 
   function positionSettings(): void {
     const box = settingsToggle.getBoundingClientRect();
@@ -488,6 +505,10 @@
        直接贴按钮会让面板压住导航的最后 5px。 */
     const below = Math.max(box.bottom, nav?.getBoundingClientRect().bottom ?? 0);
     settingsPanel.style.top = `${Math.round(below + 8)}px`;
+    /* 面板高度跟着行数长：六行 401px，640×360 的横屏手机只剩 294px 可用。
+       上限按「落位之后到视口底还有多少」算，超出的部分由 CSS 的 overflow-y
+       在面板内部滚 —— 不能让它顶出视口，最后两行恰恰是最少用到的两个开关。 */
+    settingsPanel.style.maxHeight = `${Math.max(180, Math.round(window.innerHeight - below - 20))}px`;
     /* 右对齐设置钮，并夹在视口内：窄屏面板可能比按钮到右缘的距离宽。 */
     const right = Math.max(8, Math.round(window.innerWidth - box.right));
     settingsPanel.style.right = `${right}px`;
@@ -599,6 +620,13 @@
     if (!row || !key) return;
     const next = row.getAttribute('aria-checked') !== 'true';
     row.setAttribute('aria-checked', String(next));
+    if (key === 'themeFollow') {
+      /* 真正生效的是 theme.js：它写完会广播，上面那个监听再把行读回来 ——
+         中途被拒（不支持、脚本没加载）时行也不会停在谎言上。 */
+      themeFollow?.set(next);
+      setRow('themeFollow', themeFollow?.get() ?? next);
+      return;
+    }
     if (key === 'dock') {
       dockOn = next;
       applyDock(dockOn);

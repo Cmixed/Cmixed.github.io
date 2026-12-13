@@ -95,8 +95,11 @@ themeToggle.addEventListener('click', () => {
   }
 });
 
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-  updateThemeText(e.matches ? 'dark' : 'light');
+/* 主题可能来自手动选择，也可能是「跟随系统」时系统换的 —— 只有 theme.js 知道
+   最终结果，这里等它广播，不再自己听媒体查询（关掉跟随后，系统怎么变都与
+   页面无关，页脚那行再跟着变就对不上实际配色了）。 */
+document.addEventListener('themechange', () => {
+  updateThemeText(html.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 });
 
 const texts = [

@@ -878,6 +878,12 @@ body::before {
     background-image: linear-gradient(180deg, var(--mica-panel-top), transparent var(--mica-panel-top-fade));
     box-shadow: var(--mica-elev-2);
     color: var(--ink-1);
+    /* 六行之后面板高 401px，640×360 这类横屏手机放不下 —— 底部那行会被切在
+       视口外，而它正好是最后两行开关。上限按「导航下沿之外还剩多少」由
+       fab.ts 的 positionSettings 写进 max-height（导航在手机上会变高），
+       这里只保证真的超出时在面板内部滚动。 */
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 .nav-settings[hidden] { display: none; }
 .nav-settings-title {
@@ -3304,6 +3310,7 @@ html::-webkit-scrollbar {
 .site-modal-body,
 .card-popover-body,
 .outline-panel,
+.nav-settings,
 pre,
 .table-wrapper {
     scrollbar-width: thin; /* Firefox */
@@ -3313,6 +3320,7 @@ pre,
 .site-modal-body::-webkit-scrollbar,
 .card-popover-body::-webkit-scrollbar,
 .outline-panel::-webkit-scrollbar,
+.nav-settings::-webkit-scrollbar,
 pre::-webkit-scrollbar,
 .table-wrapper::-webkit-scrollbar {
     width: var(--scrollbar-size);
@@ -3322,11 +3330,13 @@ pre::-webkit-scrollbar,
 .site-modal-body::-webkit-scrollbar-track,
 .card-popover-body::-webkit-scrollbar-track,
 .outline-panel::-webkit-scrollbar-track,
+.nav-settings::-webkit-scrollbar-track,
 pre::-webkit-scrollbar-track,
 .table-wrapper::-webkit-scrollbar-track,
 .site-modal-body::-webkit-scrollbar-corner,
 .card-popover-body::-webkit-scrollbar-corner,
 .outline-panel::-webkit-scrollbar-corner,
+.nav-settings::-webkit-scrollbar-corner,
 pre::-webkit-scrollbar-corner,
 .table-wrapper::-webkit-scrollbar-corner {
     background: transparent;
