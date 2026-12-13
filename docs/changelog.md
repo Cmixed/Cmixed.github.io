@@ -619,3 +619,17 @@
 - **验证**：`npx vp check` 通过；`npx vp test run` **48 文件 / 405 项**全过（`modal-rail.test.ts` 新增「开关放行鼠标点击、Esc 照收」；`nav-settings.test.ts` 由四行改五行并钉住属性写法）；`npm run build` 通过。实测 1100×800：
   - 开关关：点「主要特性」→ `dismissed:false` / `panel:visible` / 焦点 `outline-row active` / 高亮跟到「主要特性」；按 Esc → `dismissed:true` / `hidden` / 焦点回 `outline-dash active`。更新日志同理（点 `26Q4` → 面板仍开、焦点在行；Esc 收起）。
   - 开关开：点第二行 → `dismissed:true` / `hidden` / 焦点回短横，与上一轮一致。
+
+## 2026-12-13 21:20 设置里加「跟随浏览器深浅主题」，默认开
+
+- **原先其实一直在跟**：`theme.js` 的媒体查询监听无条件写 `data-theme`，手选过的主题也会被下一次系统换色抹掉。所以这一项不是新能力，而是把那条监听收进开关（`localStorage['themeFollow']`，取反存，默认跟随）。
+- **两条来源落成一个显式属性**：跟随时取系统，关掉后只认 `localStorage['theme']`，都写 `data-theme="dark" | "light"`。旧写法用「没有属性」表示暗色（`:root` 就是暗色），跟随一关就分不清「没选过」与「选了暗色」；CSS 侧没有依赖空值的选择器，显式写 `dark` 渲染结果不变。
+- **手动切深浅自动关掉跟随**：`toggleTheme()` 里先 `setFollow(false)`。否则下一次系统换色就把刚选的那套抹了，用户会觉得「这开关不管用」。关掉时停在当前配色并把值写进 `localStorage['theme']`；重新打开立刻取系统深浅，不必等下一次切换。
+- **跨 bundle 一个口子**：`window.themeFollow.get()/.set()` + `<html data-theme-follow>`。设置面板（`fab.ts`）不自己读 `prefers-color-scheme` —— 两边各读一份会分裂成「开关说关、页面还在跟」。
+- **广播**：落主题后派发 `themechange`（页脚 `© 2026 · Dark` 原来自己听媒体查询，关掉跟随后会与实际配色对不上）、开关变化后派发 `themefollowchange`（面板那行据回读，手动切主题时自动翻成关）。
+- **顺手修面板高度**：六行 401px，640×360 的横屏手机只剩 294px，最后两行（「右侧大纲」「点完目录就收起」）会被切在视口外。`positionSettings()` 按剩余高度写 `max-height`，超出在面板内部滚；`nav-settings` 一并进内部滚动条那组 thin 条皮肤。
+- **验证**：`npx vp check` 通过；`npx vp test run` **49 文件 / 409 项**全过（新增 `theme-follow.test.ts` 4 项：默认跟随 / 关掉后不听系统 / 手切自动关并广播 / 显式属性；`nav-settings.test.ts` 改「六行」）；`npm run build` 通过；`check:cls` 全页 drift 0、非目录 ≤ 0.0016。实测（1100×800，`emulateMediaFeatures` 切系统）：
+  - 系统暗 → `dark`；转浅 → `light`（跟随中，页脚同步 Light）；
+  - 关掉跟随 → `themeFollow:off` / `data-rail` 无关 / `stored:light`；系统再转暗仍 `light`；
+  - 手切主题 → `dark` 且 `follow:off`；系统转浅仍 `dark`；
+  - 重新打开跟随（系统浅）→ 立刻 `light`；刷新后保持；清空 localStorage 后点主题钮 → 切到 `light` 且 `follow` 自动变 `off`。
