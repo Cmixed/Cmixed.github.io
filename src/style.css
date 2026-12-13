@@ -710,15 +710,18 @@ body::before {
     transform: scaleX(1);
 }
 
-/* 三态主题钮：四种图标 = 日 / 月 / 日+A / 月+A。
-   图标回答「现在是什么颜色」，右下角那块 A 回答「这个颜色是跟随来的还是手选的」。
-   两者正交，所以配色相同的「手动深」与「跟随 · 系统深」在钮上仍分得开。
+/* 三态主题钮：四枚**独立**的图标，任意时刻只亮一枚。
+     手动浅  sun        射线 + 圆核（光源本身）
+     手动深  moon       月牙
+     跟随浅  sunauto    闭环 + A（环 = 日轮）
+     跟随深  moonauto   右上开口的环 + A（环 = 月牙）
 
-   A 不是另加的角标，它**嵌在图标里**：图标保持 16px 居中不动，只在右下角
-   挖掉一个 r=4.8px 的缺口（mask，透明而不是填色 —— 钮在导航里是透明的，
-   填色的洞会在玻璃上看出一块补丁），A 就长在那个缺口上。
-   缺口中心 = 图标右下象限中心 (21.5, 21.5)：离钮心 7.78px，吃掉 45° 那条射线，
-   但够不着太阳的中心圆（最近处 5.18 > 4.8），核心形状还是完整的。 */
+   前四轮都在往图标上「加东西」（角标圆点 / 角上叠 A / 挖缺口嵌 A / 日月轮廓里塞 A），
+   全都割裂。原因不是画法，是几何：18px 里 A 要读成字母得占满整个图标，
+   再挤进日月的射线或月牙就必然糊成一团（见 icons.ts 里的实测数据）。
+   所以跟随两态换成同心结构 —— 环在外、A 在内，各自占一圈，谁也不补谁。
+
+   图标尺寸 16 → 18px：与相邻的设置钮同尺寸，A 也才有 8px 的可见高度。 */
 .theme-toggle {
     position: relative;
     width: 32px;
@@ -735,11 +738,6 @@ body::before {
     transition: background var(--transition-speed),
         transform 160ms var(--spring-press);
     -webkit-tap-highlight-color: transparent;
-    /* 缺口只写一次：位置跟着钮心走（触屏档 36px 也对得上），半径是绝对值。
-       --knock-a 用来在 mask 里做 0.5px 的软边，避免锯齿。 */
-    --knock-x: calc(50% + 5.5px);
-    --knock-y: calc(50% + 5.5px);
-    --knock-r: 4.8px;
 }
 
 /* 按下去也弹一下，跟右下角那组按钮同一套 */
@@ -770,81 +768,47 @@ body::before {
 }
 
 .theme-icon svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     display: block;
-    /* 比界面图标的 1.7 粗一档：日 / 月 / A 都是「状态」而不是「动作」，
+    /* 比界面图标的 1.7 粗一档：这四枚是「状态」而不是「动作」，
        13px 的可见尺寸下 1.7 会显得比相邻的搜索、设置轻。 */
     stroke-width: 2.2;
 }
 
-/* 台下：日从左侧转进来、月从右侧，各自缩到 0.35。
-   图标本身不位移、不缩放 —— 让位的是 mask 挖掉的那一块，不是图标。 */
-.theme-toggle .sun-icon {
+/* 台下：日从左侧转进来、月从右侧，各自缩到 0.35。 */
+.theme-toggle .sun-icon,
+.theme-toggle .moon-icon {
     opacity: 0;
     transform: rotate(-150deg) scale(0.35);
 }
 
 .theme-toggle .moon-icon {
-    opacity: 0;
     transform: rotate(150deg) scale(0.35);
 }
 
-/* 谁上台只看配色：data-theme 就是"现在是什么颜色"，图标本来就该跟它。
-   「是不是跟随」交给 A，两件事各由各的属性管，CSS 里不交叉。 */
-[data-theme="light"] .theme-toggle .sun-icon,
-[data-theme="dark"] .theme-toggle .moon-icon {
+/* 带 A 的两枚只缩放不转 —— 字形转 150° 读起来像渲染出错，不像一次切换。 */
+.theme-toggle .sunauto-icon,
+.theme-toggle .moonauto-icon {
+    opacity: 0;
+    transform: scale(0.55);
+}
+
+/* 谁上台看两个属性的组合：配色（data-theme）× 来源（data-theme-mode）。
+   两者写在同一个 <html> 上，所以选择器可以连写，不需要中间层。 */
+[data-theme="light"][data-theme-mode="light"] .theme-toggle .sun-icon,
+[data-theme="dark"][data-theme-mode="dark"] .theme-toggle .moon-icon,
+[data-theme="light"][data-theme-mode="auto"] .theme-toggle .sunauto-icon,
+[data-theme="dark"][data-theme-mode="auto"] .theme-toggle .moonauto-icon {
     opacity: 1;
     transform: rotate(0deg) scale(1);
 }
 
-/* 脚本没跑起来（没有 data-theme-mode）时退回暗色那格：:root 本来就是暗色，
+/* 脚本没跑起来（没有 data-theme-mode）时退回暗色那枚：:root 本来就是暗色，
    钮上至少得有个图标，不能因为拿不到状态就空着。 */
 :root:not([data-theme-mode]) .theme-toggle .moon-icon {
     opacity: 1;
     transform: rotate(0deg) scale(1);
-}
-
-/* 自动态才在右下角挖缺口。用 mask 而不是盖一块底色的圆：
-   钮在导航里是透明的，填色的洞会变成一块看得见的补丁（悬停换成 --wash-accent
-   时还会再露一次），mask 挖出来的是真透明，压在什么底色上都对。 */
-[data-theme-mode="auto"] .theme-toggle .sun-icon,
-[data-theme-mode="auto"] .theme-toggle .moon-icon {
-    -webkit-mask-image: radial-gradient(
-        circle at var(--knock-x) var(--knock-y),
-        transparent 0 calc(var(--knock-r) - 0.4px),
-        #000 calc(var(--knock-r) + 0.2px)
-    );
-    mask-image: radial-gradient(
-        circle at var(--knock-x) var(--knock-y),
-        transparent 0 calc(var(--knock-r) - 0.4px),
-        #000 calc(var(--knock-r) + 0.2px)
-    );
-}
-
-/* A 就长在那个缺口里：盒子 8px，中心与缺口同心，所以它盖住的正是图标
-   被挖掉的那四分之一。字形不转 —— 字母转 150° 读起来像渲染出错。
-   opacity 只给 0.14s：缺口是瞬间出现的，A 再慢慢淡入就会先看到一块空疮。 */
-.theme-toggle .auto-icon {
-    opacity: 0;
-    transform: translate(5.5px, 5.5px) scale(0.6);
-    transition:
-        opacity 0.14s ease,
-        transform 0.4s var(--spring-press);
-}
-
-.theme-toggle .auto-icon svg {
-    /* 8px 盒子装一个满画布的 A：墨迹 6.3×6.5px，正好吃掉图标的右下四分之一。
-       线宽按 8/24 折算成 1.07px —— 与 16px 图标的 2.2（实际 1.47px）同档偏细，
-       再粗 A 的三角孔就糊死了。 */
-    width: 8px;
-    height: 8px;
-    stroke-width: 3.2;
-}
-
-[data-theme-mode="auto"] .theme-toggle .auto-icon {
-    opacity: 1;
-    transform: translate(5.5px, 5.5px) scale(1);
 }
 
 @media (prefers-reduced-motion: reduce) {

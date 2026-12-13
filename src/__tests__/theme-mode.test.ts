@@ -6,11 +6,18 @@ import { describe, expect, it } from 'vite-plus/test';
  * 三态主题钮（2026-12-13 晚）。
  *
  * 浅 → 深 → 跟随系统 → 浅。原来的两态钮 + 设置里一行「跟随浏览器深浅主题开关」
- * 合并成这一颗：设置行删掉，因为钮自己就是入口；而「跟随」与「手动」在配色上
- * 可能完全相同（手动深 vs 跟随·系统深），所以必须拆成两个属性：
- *   data-theme      配色（light / dark），全站颜色与钮上的日 / 月都认它
- *   data-theme-mode 来源（light / dark / auto），钮上那颗上标 A 认它
- * 四种图标 = 日 / 月 / 日+A / 月+A。A 是叠在图标右上角的元素，不替代图标。
+ * 合并成这一颗：设置行删掉，因为钮自己就是入口。状态拆成两个属性：
+ *   data-theme      配色（light / dark），全站颜色认它
+ *   data-theme-mode 来源（light / dark / auto），与配色一起决定钮上亮哪一枚图标
+ *
+ * 四枚**独立**的图标，任意时刻只亮一枚：sun / moon / sunauto / moonauto。
+ * 手动两态画光源本身（射线 / 月牙），跟随两态画「环 + A」：环 = 系统在代管，
+ * 环里的 A = 自动；闭环读作日轮（浅），右上开口的环读作月牙（深）。
+ *
+ * 前五轮都试过让 A 和日月的轮廓共处一个图形（角标圆点 / 角上叠 A / 挖缺口嵌 A /
+ * 圆核换成 A / 月牙环抱 A），全部失败，原因是几何：18px 里 A 要读成字母就得占满
+ * 整个图标，日月任何一条射线或弧都落在它的包围圆里。环在外、A 在内这一版是唯一
+ * 两者都成立的排布。
  */
 const ROOT = join(import.meta.dirname, '..', '..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf-8');
@@ -44,59 +51,75 @@ describe('三态主题钮', () => {
     expect(theme).not.toContain('const NEXT: Record<Mode, Mode>');
   });
 
-  it('配色与来源分开写，四种图标才立得住', () => {
+  it('配色与来源分开写，四枚图标才立得住', () => {
     // 两个属性一起落
     expect(theme).toContain("h.setAttribute('data-theme', theme)");
     expect(theme).toContain("h.setAttribute('data-theme-mode', next)");
-    // 日 / 月只看配色 —— 它回答的就是「现在是什么颜色」
-    expect(css).toContain('[data-theme="light"] .theme-toggle .sun-icon');
-    expect(css).toContain('[data-theme="dark"] .theme-toggle .moon-icon');
-    // A 只看来源 —— 它回答的是「这个颜色是跟随来的还是手选的」
-    expect(css).toContain('[data-theme-mode="auto"] .theme-toggle .auto-icon');
+    // 亮哪一枚 = 配色 × 来源，四个组合一一对应
+    expect(css).toContain('[data-theme="light"][data-theme-mode="light"] .theme-toggle .sun-icon');
+    expect(css).toContain('[data-theme="dark"][data-theme-mode="dark"] .theme-toggle .moon-icon');
+    expect(css).toContain(
+      '[data-theme="light"][data-theme-mode="auto"] .theme-toggle .sunauto-icon'
+    );
+    expect(css).toContain(
+      '[data-theme="dark"][data-theme-mode="auto"] .theme-toggle .moonauto-icon'
+    );
   });
 
-  it('A 是嵌在图标里的元素，四种图标而不是三种', () => {
-    /* 三版错解都记在这里，因为每一版看起来都很合理：
+  it('A 是图标的中心，不是叠加物', () => {
+    /* 四版错解都记在这里，因为每一版看起来都很合理：
        ① 右上角一颗 4px 实心点 —— 位置 + 形状 + 强调色 = 通知角标，读成「有消息」；
        ② 第三态整颗换成 A —— 图标没了，配色也就没了；
-       ③ 图标缩小退到左下、A 挪到右上 —— 两半各自为政，看着割裂。
-       正解是 A 长在图标里：图标保持 16px 居中不动，只在自己右下角挖缺口。 */
+       ③ 图标缩到 11px 退左下、A 占右上 —— 两半各占一角，看着割裂；
+       ④ 图标右下角挖缺口嵌 A —— 仍然是「图标缺一块 + 补一块」，观感是补丁。
+       正解：A 就是图标自己的中心，与外圈同心同重，四枚图标各是一个完整图形。 */
+    // 角标 / 让位 / 挖洞这三套机制都该清干净
     expect(css).not.toContain('.theme-auto');
-    // 图标不位移、不缩放 —— 让位交给 mask
     expect(css).not.toContain('--icon-x');
     expect(css).not.toContain('--icon-scale');
-    // 缺口用 mask 挖成真透明，不是盖一块底色（钮在导航里是透明的）
-    expect(css).toContain('mask-image: radial-gradient(');
-    expect(css).toContain('-webkit-mask-image: radial-gradient(');
-    expect(css).toContain('--knock-r: 4.8px');
-    // 缺口与 A 同心，A 才正好填住那块
-    expect(css).toContain('--knock-x: calc(50% + 5.5px)');
-    expect(css).toContain('--knock-y: calc(50% + 5.5px)');
-    expect(css).toContain('transform: translate(5.5px, 5.5px) scale(1)');
-    // A 撑满 24 画布，8px 盒子下才有 6.3px 墨迹
-    expect(icons).toContain('auto: ');
-    expect(icons).toContain('M12 2.2 2.6 21.8');
+    expect(css).not.toContain('--knock-r');
+    expect(css).not.toContain('theme-knock');
+    expect(css).not.toContain('data-theme-intro');
+    expect(css).not.toContain('.auto-icon');
+    // 两枚带 A 的图标：环 + A，同一个 A、只换环
+    expect(icons).toContain('sunauto:');
+    expect(icons).toContain('moonauto:');
+    expect(icons).not.toContain('auto: ');
+    // A 画成路径而不是 SVG 文字（那要等字体、字重随平台变）
     expect(icons).not.toContain('<text');
-    expect(css).toContain('.theme-toggle .auto-icon svg');
-    expect(css).toContain('stroke-width: 3.2');
-    // 缺口瞬间出现，所以 A 的淡入要比图标快，否则先露一块空疮
-    expect(css).toContain('opacity 0.14s ease');
+    // A 的两笔斜线 + 一条横杠，两枚图标里 A 的路径完全一致
+    const aPath = 'M12 6.8 8 16.7M12 6.8 16 16.7M9.7 13.4H14.3';
+    expect(icons.match(new RegExp(aPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))).toHaveLength(
+      2
+    );
+    // 浅 = 闭环，深 = 缺口环（dasharray 切出缺口，round 线帽收尖）
+    expect(icons).toMatch(/sunauto:\s*'<circle cx="12" cy="12" r="9\.7"/);
+    expect(icons).toContain('stroke-dasharray="74 26"');
+    // 带 A 的两枚只缩放不转 —— 字形转 150° 读起来像渲染出错
+    expect(css).toContain('.theme-toggle .sunauto-icon,');
+    expect(css).toContain('transform: scale(0.55);');
+    // 图标 18px：A 才有 7.4px 的可见高度，也与相邻的设置钮同尺寸
+    expect(css).toContain('width: 18px;');
   });
 
-  it('七个页面都有第三格，不会漏页', () => {
+  it('七个页面都有四枚图标，不会漏页', () => {
     for (const p of PAGES) {
       const html = read(p);
-      expect(html, `${p} 缺 A 格`).toContain(
-        '<span class="theme-icon auto-icon">{{icon:auto}}</span>'
+      expect(html, `${p} 缺 sunauto`).toContain(
+        '<span class="theme-icon sunauto-icon">{{icon:sunauto}}</span>'
       );
-      // 三格都排在按钮里、按 月 / 日 / A 的顺序叠：.theme-icon 是 inset:0 的层
-      expect(html.indexOf('auto-icon')).toBeGreaterThan(html.indexOf('theme-icon sun-icon'));
+      expect(html, `${p} 缺 moonauto`).toContain(
+        '<span class="theme-icon moonauto-icon">{{icon:moonauto}}</span>'
+      );
+      // 四枚都是 .theme-icon（inset:0 的层），顺序不影响 —— 任意时刻只有一枚可见
+      expect(html.indexOf('sunauto-icon')).toBeGreaterThan(html.indexOf('theme-icon sun-icon'));
+      expect(html.indexOf('moonauto-icon')).toBeGreaterThan(html.indexOf('sunauto-icon'));
     }
   });
 
   it('手动档不听系统换色，跟随时才落状态', () => {
     expect(theme).toContain("if (mode === 'auto') apply(mode, false);");
-    // 配色没变的那次点击不播整页揭示（只有角标动）
+    // 配色没变的那次点击不播整页揭示（换图标就是反馈）
     expect(theme).toContain('const recolour = resolve() !== colourFor(next);');
   });
 
@@ -130,7 +153,7 @@ describe('三态主题钮', () => {
   });
 
   it('页脚与代码高亮都跟着广播，不各听媒体查询', () => {
-    // 「跟随」唯一的文字出口：配色相同时只有这行分得出手动 / 自动
+    // 配色相同时（手动深 vs 跟随 · 系统深）页脚那行 `Auto · ` 是二次确认
     expect(main).toContain("auto ? 'Auto · ' : ''");
     expect(main).toContain("document.addEventListener('themechange', updateThemeText)");
     // 文章页的 hljs 主题同理
