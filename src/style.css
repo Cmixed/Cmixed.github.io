@@ -710,18 +710,15 @@ body::before {
     transform: scaleX(1);
 }
 
-/* 三态主题钮：四枚**独立**的图标，任意时刻只亮一枚。
-     手动浅  sun        射线 + 圆核（光源本身）
-     手动深  moon       月牙
-     跟随浅  sunauto    闭环 + A（环 = 日轮）
-     跟随深  moonauto   右上开口的环 + A（环 = 月牙）
+/* 三态主题钮：一个循环按钮，四枚图标。
+     稳定态只亮两枚 —— 浅 sun / 深 moon，与来源（手动 / 跟随）无关；
+     另两枚 sunauto / moonauto（环 + A）只在「进入自动」的一次过渡里露面：
+       浅 → 自动·深：sun → moonauto → moon
+       深 → 自动·深：moon → moonauto → moon
+     配色本来就写在页面上，A 的职责只是确认「你刚进了自动」，不必长期占着
+     18px 的一角 —— 那是前五版怎么调都割裂的根源。
 
-   前四轮都在往图标上「加东西」（角标圆点 / 角上叠 A / 挖缺口嵌 A / 日月轮廓里塞 A），
-   全都割裂。原因不是画法，是几何：18px 里 A 要读成字母得占满整个图标，
-   再挤进日月的射线或月牙就必然糊成一团（见 icons.ts 里的实测数据）。
-   所以跟随两态换成同心结构 —— 环在外、A 在内，各自占一圈，谁也不补谁。
-
-   图标尺寸 16 → 18px：与相邻的设置钮同尺寸，A 也才有 8px 的可见高度。 */
+   图标尺寸 16 → 18px：与相邻的设置钮同尺寸，过渡里的 A 也才有 8px 的可见高度。 */
 .theme-toggle {
     position: relative;
     width: 32px;
@@ -760,8 +757,7 @@ body::before {
     place-items: center;
     color: var(--ink-accent);
     /* 原地交叉 + 明显旋转：位移交给 opacity / transform，两者都走合成器；
-       曲线是构建期采样好的 spring（--spring-press），运行时零计算。
-       旋转 150° + 缩到 0.35 才「看得出来」，90°/0.55 那版几乎只剩一次淡入淡出。 */
+       曲线是构建期采样好的 spring（--spring-press），运行时零计算。 */
     transition:
         opacity 0.26s ease,
         transform 0.46s var(--spring-press);
@@ -794,12 +790,11 @@ body::before {
     transform: scale(0.55);
 }
 
-/* 谁上台看两个属性的组合：配色（data-theme）× 来源（data-theme-mode）。
-   两者写在同一个 <html> 上，所以选择器可以连写，不需要中间层。 */
-[data-theme="light"][data-theme-mode="light"] .theme-toggle .sun-icon,
-[data-theme="dark"][data-theme-mode="dark"] .theme-toggle .moon-icon,
-[data-theme="light"][data-theme-mode="auto"] .theme-toggle .sunauto-icon,
-[data-theme="dark"][data-theme-mode="auto"] .theme-toggle .moonauto-icon {
+/* 稳定态：亮哪一枚只看生效配色，不看来源。
+   于是「手动深」与「跟随 · 系统深」静态外观完全一致 —— 这是有意的取舍：
+   模式由页脚 `Auto · ` 与 aria-label 承担，图标不再硬挤一个读不清的字母。 */
+[data-theme="light"] .theme-toggle .sun-icon,
+[data-theme="dark"] .theme-toggle .moon-icon {
     opacity: 1;
     transform: rotate(0deg) scale(1);
 }
@@ -811,8 +806,52 @@ body::before {
     transform: rotate(0deg) scale(1);
 }
 
+/* ---- 进入自动的一次性过渡 ----
+   data-theme-intro 的值是要亮的那枚 A 的配色（light / dark），由 theme.ts
+   在「点进自动」或「自动态下系统换色」时写入，480ms 后移除。它是一次性门控，
+   不是持久状态：挂在 [data-theme-mode="auto"] 上的话，每次刷新、每次系统
+   换色都会重播，看几页就腻了。
+
+   非目标图标被按在台下，目标图标先退到 0.55 淡出、末段再落位，A 在中间
+   展开停约 285ms。三个关键帧的 0% / 100% 恰好等于各自的静态值，所以属性
+   被撤掉的那一帧不会有跳变。 */
+[data-theme-intro="dark"] .theme-toggle .sun-icon,
+[data-theme-intro="light"] .theme-toggle .moon-icon {
+    opacity: 0;
+    animation: none;
+    /* 系统换色会同时改 data-theme，旧图标的 opacity transition 正在往 1 跑；
+       不掐断的话前 100ms 两枚会一起亮。 */
+    transition: none;
+}
+
+[data-theme-intro="dark"] .theme-toggle .moon-icon,
+[data-theme-intro="light"] .theme-toggle .sun-icon {
+    animation: theme-handoff 460ms cubic-bezier(0.22, 0.9, 0.28, 1) both;
+}
+
+[data-theme-intro="dark"] .theme-toggle .moonauto-icon,
+[data-theme-intro="light"] .theme-toggle .sunauto-icon {
+    animation: theme-auto-flash 460ms cubic-bezier(0.22, 0.9, 0.28, 1) both;
+}
+
+@keyframes theme-handoff {
+    0%   { opacity: 1; transform: rotate(0deg) scale(1); }
+    14%  { opacity: 0; transform: rotate(0deg) scale(0.55); }
+    76%  { opacity: 0; transform: rotate(0deg) scale(0.55); }
+    100% { opacity: 1; transform: rotate(0deg) scale(1); }
+}
+
+@keyframes theme-auto-flash {
+    0%   { opacity: 0; transform: scale(0.55); }
+    14%  { opacity: 1; transform: scale(1); }
+    76%  { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(0.55); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .theme-icon { transition: none; }
+    /* TS 在降低动效时不会写 data-theme-intro，这里是兜底。 */
+    [data-theme-intro] .theme-toggle .theme-icon { animation: none; }
 }
 
 /* 设置按钮（fab.ts 插在主题钮左侧）：外观沿用主题圆钮的材质，

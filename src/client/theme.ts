@@ -3,10 +3,11 @@
    源码用 TS 写（受 tsc 检查），构建时由 scripts/client-scripts.ts 编译成 dist/theme.js。
 
    三态（2026-12-13 晚）：浅 → 深 → 跟随系统 → 浅。
-   状态拆成两个属性，才有四种视觉：
-     - `data-theme`      实际生效的配色（light / dark）—— CSS 全靠它
-     - `data-theme-mode` 这个配色从哪来（light / dark / auto）—— 只给角标用
-   于是「跟随系统 · 当前深色」与「手动深色」是同一套颜色、不同角标。
+   状态拆成两个属性：
+     - `data-theme`      实际生效的配色（light / dark）—— 图标静态外观全靠它
+     - `data-theme-mode` 这个配色从哪来（light / dark / auto）—— 页脚与 aria-label 认它
+   12-18 起「跟随」不再有静态角标：稳定态与手动态长得一样，只在进入自动的那一下
+   闪一枚 A（data-theme-intro 门控的一次性动画）。
    设置面板里不再有「跟随系统」那一行：三态钮自己就是入口。 */
 (() => {
   const h = document.documentElement;
@@ -106,8 +107,8 @@
     if (btn) btn.setAttribute('aria-label', label(nextMode()));
   }
 
-  /** 落状态。两个属性永远一起写：颜色与来源分开，才不会出现「配色是深的、
-   *  角标说在跟随浅色」。 */
+  /** 落状态。两个属性永远一起写：颜色与来源分开，页脚那行 `Auto · ` 才不会
+   *  与生效配色对不上。 */
   function apply(next: Mode, persist = true): void {
     mode = next;
     const theme = resolve();
@@ -137,7 +138,11 @@
   }
   systemDark.addEventListener('change', () => {
     // 只看「是不是跟随」：手动档不该被系统换色打断
-    if (mode === 'auto') apply(mode, false);
+    if (mode !== 'auto') return;
+    const to = resolve();
+    apply(mode, false);
+    // 自动态真正「发生」的时刻是系统换色，不只是点击的那一下
+    if (!reduceMotion.matches) playAutoIntro(to);
   });
 
   // 时段柔光：按本地时间给背景加一层极淡的色相偏移（CSS 里按 html[data-daylight] 取色）。
@@ -167,6 +172,23 @@
 
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const canViewTransition = typeof document.startViewTransition === 'function';
+
+  /* 进入自动时亮一次 A，然后收回 —— A 是「确认」，不是状态标识。
+     属性名带配色，CSS 靠它选 sunauto / moonauto；480ms 后移除，所以刷新页面、
+     或从自动切出去再切回来，都能重新播。 */
+  const INTRO_MS = 480;
+  let introTimer: ReturnType<typeof setTimeout> | null = null;
+  function playAutoIntro(colour: 'light' | 'dark'): void {
+    if (introTimer) clearTimeout(introTimer);
+    h.removeAttribute('data-theme-intro');
+    // 强制回流：同名动画不重排一次不会从头播
+    h.getBoundingClientRect();
+    h.setAttribute('data-theme-intro', colour);
+    introTimer = setTimeout(() => {
+      h.removeAttribute('data-theme-intro');
+      introTimer = null;
+    }, INTRO_MS);
+  }
 
   // 圆形揭示：新主题从「你按下的那个开关」处铺满整页，比一条掠光更直觉。
   // 圆心/半径由开关的位置算出来（半径取到最远的那个角，保证铺满）。
@@ -201,10 +223,14 @@
 
   window.toggleTheme = (): string => {
     const next = nextMode();
-    /* 只有配色真的会变才播整页揭示：从「手动深」切到「跟随 · 系统深」时颜色没动，
-       播一次全屏刷会让人以为点错了。这时角标那一层自己动，就是反馈。 */
+    /* 进自动的那一下要让按钮自己演三段（浅 → A深 → 深）。整页 VT 会把钮
+       快照成 old/new 两张静态图，A 的闪现根本看不见 —— 所以这一条边不播
+       VT，只让导航掠光做整页的轻反馈，按钮动画成为主角。 */
+    const intro = next === 'auto' && !reduceMotion.matches;
+    /* 其余边只有当配色真的会变才播整页揭示：颜色没动却全屏刷一下，会让人
+       以为点错了。 */
     const recolour = resolve() !== colourFor(next);
-    if (recolour && canViewTransition && !reduceMotion.matches) {
+    if (recolour && !intro && canViewTransition && !reduceMotion.matches) {
       try {
         reveal(document.getElementById('themeToggle'), next);
       } catch {
@@ -215,8 +241,9 @@
       }
     } else {
       apply(next);
+      if (intro) playAutoIntro(colourFor(next));
       // 系统级「降低动效」时不播掠光；没有 View Transition 的浏览器用它当回落
-      if (recolour && !reduceMotion.matches) playSheen();
+      else if (recolour && !reduceMotion.matches) playSheen();
     }
     return resolve();
   };

@@ -7,17 +7,17 @@ import { describe, expect, it } from 'vite-plus/test';
  *
  * 浅 → 深 → 跟随系统 → 浅。原来的两态钮 + 设置里一行「跟随浏览器深浅主题开关」
  * 合并成这一颗：设置行删掉，因为钮自己就是入口。状态拆成两个属性：
- *   data-theme      配色（light / dark），全站颜色认它
- *   data-theme-mode 来源（light / dark / auto），与配色一起决定钮上亮哪一枚图标
+ *   data-theme      配色（light / dark）—— 稳定态只靠它选 sun / moon
+ *   data-theme-mode 来源（light / dark / auto）—— 页脚与 aria-label 认它
  *
- * 四枚**独立**的图标，任意时刻只亮一枚：sun / moon / sunauto / moonauto。
- * 手动两态画光源本身（射线 / 月牙），跟随两态画「环 + A」：环 = 系统在代管，
- * 环里的 A = 自动；闭环读作日轮（浅），右上开口的环读作月牙（深）。
+ * 四枚图标：sun / moon 是稳定态，sunauto / moonauto（环 + A）只在「进入自动」
+ * 时闪一次。流程：浅 → 自动深 → 深；深 → 自动深 → 深。A 是确认，不是标识 ——
+ * 静态的自动态与手动态长得一样，模式靠页脚 `Auto · ` 和 aria-label 说明。
  *
- * 前五轮都试过让 A 和日月的轮廓共处一个图形（角标圆点 / 角上叠 A / 挖缺口嵌 A /
- * 圆核换成 A / 月牙环抱 A），全部失败，原因是几何：18px 里 A 要读成字母就得占满
- * 整个图标，日月任何一条射线或弧都落在它的包围圆里。环在外、A 在内这一版是唯一
- * 两者都成立的排布。
+ * 前五轮都试过让 A 和日月的轮廓共处一个稳定图形（角标圆点 / 角上叠 A / 挖缺口
+ * 嵌 A / 圆核换成 A / 月牙环抱 A），全部失败，原因是几何：18px 里 A 要读成字母
+ * 就得占满整个图标，日月任何一条射线或弧都落在它的包围圆里。改成一次性过渡后，
+ * A 不必长期可读，环 + A 才终于能作为一个完整图形短暂露面。
  */
 const ROOT = join(import.meta.dirname, '..', '..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf-8');
@@ -51,19 +51,37 @@ describe('三态主题钮', () => {
     expect(theme).not.toContain('const NEXT: Record<Mode, Mode>');
   });
 
-  it('配色与来源分开写，四枚图标才立得住', () => {
+  it('配色与来源分开写，稳定态只看配色', () => {
     // 两个属性一起落
     expect(theme).toContain("h.setAttribute('data-theme', theme)");
     expect(theme).toContain("h.setAttribute('data-theme-mode', next)");
-    // 亮哪一枚 = 配色 × 来源，四个组合一一对应
-    expect(css).toContain('[data-theme="light"][data-theme-mode="light"] .theme-toggle .sun-icon');
-    expect(css).toContain('[data-theme="dark"][data-theme-mode="dark"] .theme-toggle .moon-icon');
-    expect(css).toContain(
-      '[data-theme="light"][data-theme-mode="auto"] .theme-toggle .sunauto-icon'
-    );
-    expect(css).toContain(
-      '[data-theme="dark"][data-theme-mode="auto"] .theme-toggle .moonauto-icon'
-    );
+    // 稳定态亮哪一枚只认配色，不再认来源 —— 自动深与手动深外观一致
+    expect(css).toContain('[data-theme="light"] .theme-toggle .sun-icon');
+    expect(css).toContain('[data-theme="dark"] .theme-toggle .moon-icon');
+    expect(css).not.toContain('[data-theme="light"][data-theme-mode="light"]');
+    expect(css).not.toContain('[data-theme="dark"][data-theme-mode="auto"]');
+  });
+
+  it('进入自动时闪一次 A：点击与系统换色都播', () => {
+    /* A 的一次性门控。挂在 [data-theme-mode="auto"] 上的话，每次刷新、每次系统
+       换色都会重播，所以必须用独立属性 + 定时器撤掉。 */
+    expect(theme).toContain('const INTRO_MS = 480');
+    expect(theme).toContain("h.setAttribute('data-theme-intro', colour)");
+    expect(theme).toContain("h.removeAttribute('data-theme-intro')");
+    // 两处触发：点进自动、自动态下系统换色
+    expect(theme).toContain('if (intro) playAutoIntro(colourFor(next));');
+    expect(theme).toContain('if (!reduceMotion.matches) playAutoIntro(to);');
+    // 进自动时让按钮自己演三段，不播整页 VT —— VT 会把钮快照成两张静态图
+    expect(theme).toContain("const intro = next === 'auto' && !reduceMotion.matches;");
+    expect(theme).toContain('recolour && !intro && canViewTransition');
+    expect(theme).toContain('else if (recolour && !reduceMotion.matches) playSheen();');
+    // CSS：门控值 = A 的配色；目标图标退场再落位，A 在中间展开，非目标按在台下
+    expect(css).toContain('[data-theme-intro="dark"] .theme-toggle .moonauto-icon,');
+    expect(css).toContain('[data-theme-intro="light"] .theme-toggle .sunauto-icon {');
+    expect(css).toContain('animation: theme-handoff 460ms');
+    expect(css).toContain('animation: theme-auto-flash 460ms');
+    expect(css).toMatch(/@keyframes theme-auto-flash\s*\{[\s\S]*?100%\s*\{\s*opacity: 0;/);
+    expect(css).toContain('[data-theme-intro] .theme-toggle .theme-icon { animation: none; }');
   });
 
   it('A 是图标的中心，不是叠加物', () => {
@@ -83,7 +101,6 @@ describe('三态主题钮', () => {
     expect(css).not.toContain('--icon-scale');
     expect(css).not.toContain('--knock-r');
     expect(css).not.toContain('theme-knock');
-    expect(css).not.toContain('data-theme-intro');
     expect(css).not.toContain('.auto-icon');
     // 两枚带 A 的图标：环 + A，同一个 A、只换环
     expect(icons).toContain('sunauto:');
@@ -127,8 +144,9 @@ describe('三态主题钮', () => {
   });
 
   it('手动档不听系统换色，跟随时才落状态', () => {
-    expect(theme).toContain("if (mode === 'auto') apply(mode, false);");
-    // 配色没变的那次点击不播整页揭示（换图标就是反馈）
+    expect(theme).toContain("if (mode !== 'auto') return;");
+    expect(theme).toContain('apply(mode, false);');
+    // 配色没变的那次点击不播整页揭示（按钮自己的动画就是反馈）
     expect(theme).toContain('const recolour = resolve() !== colourFor(next);');
   });
 
