@@ -710,109 +710,121 @@ body::before {
     transform: scaleX(1);
 }
 
-/* 三态主题钮：四枚**独立**的图标，任意时刻只亮一枚。
-     手动浅  sun        射线 + 圆核（光源本身）
-     手动深  moon       月牙
-     跟随浅  sunauto    闭环 + A（环 = 日轮）
-     跟随深  moonauto   右上开口的环 + A（环 = 月牙）
+/* 四格主题开关：浅 / 深 / 跟随·浅 / 跟随·深（2026-12-18）。
+     四格都是真按钮，一点直达 —— 不再靠一颗钮循环切换，也没有「看图标猜当前态」。
+     手动两格（sun / moon）写 mode = light / dark；跟随两格（环 + A）都写 auto，
+     画的是 auto 此刻解析出的两色：闭环读作日轮（系统浅），右上开口的环读作月牙
+     （系统深）。环 = 系统在代管，环里的 A = 自动。
+     只有与系统当前配色一致的那一格可选；另一格 disabled（auto 的结果由系统决定，
+     系统是浅色时点不出「跟随 · 深」）—— 系统换色时两格的可选性跟着翻转。
 
-   前四轮都在往图标上「加东西」（角标圆点 / 角上叠 A / 挖缺口嵌 A / 日月轮廓里塞 A），
-   全都割裂。原因不是画法，是几何：18px 里 A 要读成字母得占满整个图标，
-   再挤进日月的射线或月牙就必然糊成一团（见 icons.ts 里的实测数据）。
-   所以跟随两态换成同心结构 —— 环在外、A 在内，各自占一圈，谁也不补谁。
+     选中态用一枚滑动滑块（.theme-thumb，实心渐变 + 顶受光 + 米白图标）表示。
+     滑块停在由 html 两个属性派生的 --theme-slot 上（0 浅 / 1 深 / 2 跟随·浅 /
+     3 跟随·深），配色或来源一变就滑一格；配色没变时（手动浅 → 跟随·浅）只挪滑块
+     就是反馈，不再需要角标。 */
+:root { --theme-slot: 1; }
+[data-theme="light"][data-theme-mode="light"] { --theme-slot: 0; }
+[data-theme="dark"][data-theme-mode="dark"] { --theme-slot: 1; }
+[data-theme="light"][data-theme-mode="auto"] { --theme-slot: 2; }
+[data-theme="dark"][data-theme-mode="auto"] { --theme-slot: 3; }
 
-   图标尺寸 16 → 18px：与相邻的设置钮同尺寸，A 也才有 8px 的可见高度。 */
-.theme-toggle {
+.theme-switch {
+    --cell-w: 28px;
+    --cell-h: 32px;
+    --cell-gap: 2px;
     position: relative;
-    width: 32px;
-    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cell-gap);
+    height: var(--cell-h);
+}
+
+.theme-thumb {
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    left: 0;
+    width: var(--cell-w);
+    height: var(--cell-h);
+    border-radius: 999px;
+    background: var(--accent-fill);
+    box-shadow: inset 0 1px 0 var(--accent-sheen);
+    transform: translateX(calc(var(--theme-slot) * (var(--cell-w) + var(--cell-gap))));
+    transition: transform 0.46s var(--spring-press);
+    pointer-events: none;
+}
+
+.theme-opt {
+    position: relative;
+    z-index: 1;
+    width: var(--cell-w);
+    height: var(--cell-h);
     display: grid;
     place-items: center;
-    background: var(--surface-raised);
-    /* 与设置钮同构：体 + 顶受光；在 .nav-tools 里被覆盖成透明。 */
+    padding: 0;
     border: 0;
-    box-shadow: inset 0 1px 0 var(--btn-sheen);
-    border-radius: 50%;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-2);
     cursor: pointer;
-    overflow: hidden;
-    transition: background var(--transition-speed),
+    /* 与设置钮同构：未选中只给图标，hover 才挂牌 + 顶受光；按下弹一下。 */
+    transition:
+        color var(--transition-speed),
+        background var(--transition-speed),
         transform 160ms var(--spring-press);
     -webkit-tap-highlight-color: transparent;
 }
 
-/* 按下去也弹一下，跟右下角那组按钮同一套 */
-.theme-toggle:active {
-    transform: scale(0.9);
-}
-
-.theme-toggle:hover {
-    background: var(--wash-accent);
-}
-
-@media (hover: none) and (pointer: coarse) {
-    .theme-toggle { width: 36px; height: 36px; }
-}
-
-.theme-icon {
-    position: absolute;
-    inset: 0;
+.theme-opt .theme-icon {
     display: grid;
     place-items: center;
-    color: var(--ink-accent);
-    /* 原地交叉 + 明显旋转：位移交给 opacity / transform，两者都走合成器；
-       曲线是构建期采样好的 spring（--spring-press），运行时零计算。
-       旋转 150° + 缩到 0.35 才「看得出来」，90°/0.55 那版几乎只剩一次淡入淡出。 */
-    transition:
-        opacity 0.26s ease,
-        transform 0.46s var(--spring-press);
 }
 
-.theme-icon svg {
+.theme-opt svg {
     width: 18px;
     height: 18px;
     display: block;
-    /* 比界面图标的 1.7 粗一档：这四枚是「状态」而不是「动作」，
-       13px 的可见尺寸下 1.7 会显得比相邻的搜索、设置轻。 */
-    stroke-width: 2.2;
 }
 
-/* 台下：日从左侧转进来、月从右侧，各自缩到 0.35。 */
-.theme-toggle .sun-icon,
-.theme-toggle .moon-icon {
-    opacity: 0;
-    transform: rotate(-150deg) scale(0.35);
+/* 未选中的格子 hover 才给体；选中格压在滑块上，hover 不再盖一层。 */
+.theme-opt:not([aria-pressed="true"]):hover {
+    background: var(--chip-veil-hover);
+    box-shadow: inset 0 1px 0 var(--chip-veil-sheen);
+    color: var(--ink-accent);
 }
 
-.theme-toggle .moon-icon {
-    transform: rotate(150deg) scale(0.35);
+.theme-opt:active {
+    transform: scale(0.9);
 }
 
-/* 带 A 的两枚只缩放不转 —— 字形转 150° 读起来像渲染出错，不像一次切换。 */
-.theme-toggle .sunauto-icon,
-.theme-toggle .moonauto-icon {
-    opacity: 0;
-    transform: scale(0.55);
+/* 选中格压在滑块上：字色换米白。用 html 两个属性的组合而不是 aria-pressed ——
+   首帧之前 JS 还没把 aria-pressed 写上去，颜色不能等。 */
+[data-theme="light"][data-theme-mode="light"] .theme-opt[data-set="light"],
+[data-theme="dark"][data-theme-mode="dark"] .theme-opt[data-set="dark"],
+[data-theme="light"][data-theme-mode="auto"] .theme-opt[data-set="auto"][data-when="light"],
+[data-theme="dark"][data-theme-mode="auto"] .theme-opt[data-set="auto"][data-when="dark"] {
+    color: var(--accent-ink);
 }
 
-/* 谁上台看两个属性的组合：配色（data-theme）× 来源（data-theme-mode）。
-   两者写在同一个 <html> 上，所以选择器可以连写，不需要中间层。 */
-[data-theme="light"][data-theme-mode="light"] .theme-toggle .sun-icon,
-[data-theme="dark"][data-theme-mode="dark"] .theme-toggle .moon-icon,
-[data-theme="light"][data-theme-mode="auto"] .theme-toggle .sunauto-icon,
-[data-theme="dark"][data-theme-mode="auto"] .theme-toggle .moonauto-icon {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
+/* 跟随两格里与系统当前配色不同的那一格：不可选。 */
+.theme-opt:disabled {
+    opacity: 0.32;
+    cursor: default;
 }
 
-/* 脚本没跑起来（没有 data-theme-mode）时退回暗色那枚：:root 本来就是暗色，
-   钮上至少得有个图标，不能因为拿不到状态就空着。 */
-:root:not([data-theme-mode]) .theme-toggle .moon-icon {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
+.theme-opt:disabled:hover {
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink-2);
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .theme-switch { --cell-w: 30px; --cell-h: 36px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .theme-icon { transition: none; }
+    .theme-thumb,
+    .theme-opt { transition: none; }
 }
 
 /* 设置按钮（fab.ts 插在主题钮左侧）：外观沿用主题圆钮的材质，
@@ -851,26 +863,22 @@ body::before {
         inset 0 1px 0 var(--chip-veil-sheen),
         inset 0 0 0 1px var(--chrome-edge);
 }
-.nav-tools .settings-toggle,
-.nav-tools .theme-toggle {
+.nav-tools .settings-toggle {
     width: 32px;
     height: 32px;
     border: 0;
     border-radius: 999px;
     background: transparent;
     box-shadow: none;
+    position: relative;
 }
 .nav-tools .settings-toggle:hover,
-.nav-tools .theme-toggle:hover,
 .nav-tools .settings-toggle[aria-expanded="true"] {
     background: var(--chip-veil-hover);
     border-color: transparent;
 }
 .nav-tools .settings-toggle[aria-expanded="true"] {
     color: var(--ink-accent);
-}
-.nav-tools .settings-toggle {
-    position: relative;
 }
 .nav-tools .settings-toggle::after {
     content: '';
@@ -884,8 +892,7 @@ body::before {
     pointer-events: none;
 }
 @media (hover: none) and (pointer: coarse) {
-    .nav-tools .settings-toggle,
-    .nav-tools .theme-toggle { width: 36px; height: 36px; }
+    .nav-tools .settings-toggle { width: 36px; height: 36px; }
 }
 
 /* ===== 站点设置面板 =====
@@ -3725,10 +3732,8 @@ html.modal-open .page-scrollbar-thumb {
 
 /* --- Extra small (≤360px) --- */
 @media (max-width: 360px) {
-    /* 主题钮是圆形钮（32px，触屏 36px），这里只把它收一档给导航让位。
-       曾是 `width: 42px; height: 22px` + `.theme-toggle-slider` —— 那是左右滑块
-       时代的尺寸，滑块早已改成原地交叉的圆钮，那两条只会把圆钮压成扁胶囊。 */
-    .theme-toggle { width: 30px; height: 30px; }
+    /* 四格主题钮在 360 下收窄一格给导航让位（28×32 → 24×30）。 */
+    .theme-switch { --cell-w: 24px; --cell-h: 30px; }
     .hero h1 { font-size: 2rem; }
     /* 长速览胶囊在 320px 下会把「关于」挤成两行：标题不折行，
        胶囊再收一档字号与内边距，给中间的横线留出空间。 */
@@ -3933,7 +3938,7 @@ html.modal-open .page-scrollbar-thumb {
 
 /* Print */
 @media print {
-    nav, .theme-toggle,
+    nav, .theme-switch,
     .fab-group, .page-scrollbar, footer, .hero::before, .hero .typewriter, .cta-buttons {
         display: none !important;
     }
@@ -5083,32 +5088,6 @@ html[data-sheen] nav::after {
    自己转出去、转进来。不这么做的话，上面那条 `html.vt * { transition: none }`
    会把钮里的交叉淡入淡出一起掐掉 —— 用户看到的只是「整页刷了一下」，
    钮里几乎没变化，这正是「动画基本看不出来」的原因。 */
-.theme-toggle {
-    view-transition-name: theme-toggle;
-}
-
-::view-transition-old(theme-toggle) {
-    animation: toggle-out 320ms var(--spring-press) both;
-}
-
-::view-transition-new(theme-toggle) {
-    animation: toggle-in 460ms var(--spring-press) both;
-}
-
-@keyframes toggle-out {
-    to {
-        opacity: 0;
-        transform: rotate(140deg) scale(0.35);
-    }
-}
-
-@keyframes toggle-in {
-    from {
-        opacity: 0;
-        transform: rotate(-140deg) scale(0.35);
-    }
-}
-
 /* 揭示进行中：临时掐掉所有颜色过渡。
    View Transition 抓「新快照」是在下一帧，如果 body/nav 的 background 过渡正在跑，
    新快照抓到的是过渡起点（旧颜色）→ 揭示出来什么都没变、0.46s 后才在底下突变。
@@ -6737,7 +6716,7 @@ html[data-dock-pages-hidden] .fab-dock-page {
 
 /* 缩进 / 目录是从导航栏「借」进坞的，身上可能还留着 .fab-btn 的方片外观；
    坞内不再给它们单独写皮肤 —— .fab-dock-btn 的尺寸、分隔线、焦点环、hover 抬升
-   已经是全套，搬入时类名会切换。主题钮不进坞，所以这里没有 .theme-toggle 的覆盖。 */
+   已经是全套，搬入时类名会切换。主题钮不进坞，所以这里没有 .theme-switch 的覆盖。 */
 
 .fab-dock-btn:hover svg,
 .fab-dock-btn:focus-visible svg {

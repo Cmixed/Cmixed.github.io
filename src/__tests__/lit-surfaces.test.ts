@@ -83,7 +83,7 @@ describe('剩余按钮统一为「体 + 顶受光」', () => {
     ['.contact-row-icon', 'var(--btn-sheen)'],
     ['.status-bar', 'var(--chip-plate-sheen)'],
     ['.settings-toggle', 'var(--btn-sheen)'],
-    ['.theme-toggle', 'var(--btn-sheen)'],
+    ['.theme-thumb', 'var(--accent-sheen)'],
     ['.changelog-more', 'var(--chip-veil-sheen)'],
   ];
 

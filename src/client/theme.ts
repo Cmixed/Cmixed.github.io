@@ -2,12 +2,14 @@
    必须在首帧之前把 data-theme、data-daylight 定下来，否则会闪。
    源码用 TS 写（受 tsc 检查），构建时由 scripts/client-scripts.ts 编译成 dist/theme.js。
 
-   三态（2026-12-13 晚）：浅 → 深 → 跟随系统 → 浅。
-   状态拆成两个属性，才有四种视觉：
-     - `data-theme`      实际生效的配色（light / dark）—— CSS 全靠它
-     - `data-theme-mode` 这个配色从哪来（light / dark / auto）—— 只给角标用
-   于是「跟随系统 · 当前深色」与「手动深色」是同一套颜色、不同角标。
-   设置面板里不再有「跟随系统」那一行：三态钮自己就是入口。 */
+   两个状态轴（2026-12-18 起）：
+     - `data-theme`      实际生效的配色（light / dark）—— 全站颜色认它
+     - `data-theme-mode` 这个配色从哪来（light / dark / auto）—— 钮上亮哪一格认它
+   导航右上角是**四格直选**（一次点击直达，不再循环）：
+     - 手动两格（浅 / 深）直接写 mode；
+     - 跟随两格都写 auto —— 它们是 auto 此刻解析出的两色，只有与系统当前配色相同的那
+       一格可选，另一格 disabled：auto 的结果由系统决定，点不出与系统相反的那一格。
+   设置面板里不再有「跟随系统」那一行：四格钮自己就是入口。 */
 (() => {
   const h = document.documentElement;
   const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -56,11 +58,6 @@
 
   let mode: Mode = readMode();
 
-  /** 屏上正在生效的主题。属性由本脚本在首帧前写入，读不到才按 :root 的暗色兜底。 */
-  function current(): 'light' | 'dark' {
-    return h.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-  }
-
   /** 某个状态下该显示哪一套配色。跟随时由媒体查询决定，手动态就是它自己。 */
   function colourFor(m: Mode): 'light' | 'dark' {
     if (m !== 'auto') return m;
@@ -72,42 +69,35 @@
     return colourFor(mode);
   }
 
-  /* 三态两色（浅 / 深 / 跟随），按鸽巢原理必然有一条边「点了不变色」。
-     关键是别让那条边落在第一次点击上（新访客默认在跟随，一上来就点空会以为钮坏了）。
-     所以循环的起点按系统色旋转 —— 从跟随出发先切到「当前色的相反色」：
-       系统浅：跟随 → 深 → 浅 → 跟随
-       系统深：跟随 → 浅 → 深 → 跟随
-     连点前两下必然换色，第三下是「回到跟随」：若系统色恰等于当前色，不变也符合
-     预期（用户本来就是回来跟随的）。三态全可达，且闭环。 */
-  function nextMode(): Mode {
-    const sys: 'light' | 'dark' = systemDark.matches ? 'dark' : 'light';
-    if (mode === 'auto') return sys === 'light' ? 'dark' : 'light';
-    if (mode === 'light') return sys === 'light' ? 'auto' : 'dark';
-    return sys === 'dark' ? 'auto' : 'light';
-  }
-
-  const WORD: Record<'light' | 'dark', string> = { light: '浅色', dark: '深色' };
-
-  /** 钮上的一句话：当前是什么、点一下会变成什么。
-   *
-   *  三态钮没有文字标签，aria-label 是唯一的完整说明，必须写到「下一步」。
-   *  自动态要说「改为手动浅色」而不是「切到浅色」：当系统本来就是浅色时，
-   *  点完颜色并不变（3 个态只有 2 种颜色，这条边避不开），变的是来源 ——
-   *  文案照实说，才不会读出一句自相矛盾的话。 */
-  function label(next: Mode): string {
-    const now = current();
-    const from = mode === 'auto' ? `跟随系统 · ${WORD[now]}` : WORD[now];
-    const to = next === 'auto' ? '跟随系统深浅' : `手动${WORD[next]}`;
-    return `切换主题：当前${from}，点击${to}`;
-  }
-
+  /** 把四格的选中态与可用性写回 DOM。
+   *  - `aria-pressed`：此刻生效的是哪一格（mode × 实际解析出的配色）
+   *  - `disabled`：两格「跟随」里，与系统当前配色不同的那一格不可选 —— auto 的结果由
+   *    系统决定，系统是浅色时点不出「跟随 · 深」。系统换色时两格的可选性跟着翻转。 */
   function syncToggle(): void {
-    const btn = document.getElementById('themeToggle');
-    if (btn) btn.setAttribute('aria-label', label(nextMode()));
+    const group = document.getElementById('themeToggle');
+    if (!group) return;
+    const sys: 'light' | 'dark' = systemDark.matches ? 'dark' : 'light';
+    const active = mode === 'auto' ? `auto-${resolve()}` : mode;
+    for (const el of group.querySelectorAll<HTMLButtonElement>('.theme-opt')) {
+      const set = el.dataset.set;
+      if (set !== 'light' && set !== 'dark' && set !== 'auto') continue;
+      const when: 'light' | 'dark' = el.dataset.when === 'dark' ? 'dark' : 'light';
+      const key = set === 'auto' ? `auto-${when}` : set;
+      el.setAttribute('aria-pressed', String(key === active));
+      if (set === 'auto') el.disabled = when !== sys;
+    }
+  }
+
+  /** 过渡进行中短暂锁住指针：View Transition 抓到半帧中间态时不会被第二次点击打乱。 */
+  function lock(): void {
+    const body = document.body;
+    if (!body) return;
+    body.classList.add('theme-transitioning');
+    setTimeout(() => body.classList.remove('theme-transitioning'), 300);
   }
 
   /** 落状态。两个属性永远一起写：颜色与来源分开，才不会出现「配色是深的、
-   *  角标说在跟随浅色」。 */
+   *  钮上亮着浅的那格」。 */
   function apply(next: Mode, persist = true): void {
     mode = next;
     const theme = resolve();
@@ -128,8 +118,8 @@
 
   apply(mode, false);
   /* 本脚本在 <head> 同步执行，那一刻 #themeToggle 还没被解析出来，
-     上面这一句只能落属性、写不到 aria-label。按钮出现后补一次 ——
-     否则读屏用户听到的是模板里那句静态的「切换主题」，没有当前态。 */
+     上面这一句只能落属性、写不到四格的 aria-pressed / disabled。按钮出现后补一次 ——
+     否则读屏用户听到的是四颗都不分选中、且「跟随」两格都能点的按钮。 */
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', syncToggle, { once: true });
   } else {
@@ -138,6 +128,8 @@
   systemDark.addEventListener('change', () => {
     // 只看「是不是跟随」：手动档不该被系统换色打断
     if (mode === 'auto') apply(mode, false);
+    // 自动两格的可选性也要翻转（手动档下同样在变）
+    else syncToggle();
   });
 
   // 时段柔光：按本地时间给背景加一层极淡的色相偏移（CSS 里按 html[data-daylight] 取色）。
@@ -150,7 +142,7 @@
 
   // 导航玻璃掠光：只在切主题时扫一次（CSS 里 nav::after 的 nav-sheen 动画）。
   // 先移除属性并强制回流，确保同名动画能重新播放。
-  // 现在它只在「没有 View Transition」的浏览器里当回落（见下面的 toggleTheme）。
+  // 现在它只在「没有 View Transition」的浏览器里当回落（见下面的 go）。
   let sheenTimer: ReturnType<typeof setTimeout> | null = null;
   function playSheen(): void {
     if (sheenTimer) clearTimeout(sheenTimer);
@@ -168,16 +160,16 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const canViewTransition = typeof document.startViewTransition === 'function';
 
-  // 圆形揭示：新主题从「你按下的那个开关」处铺满整页，比一条掠光更直觉。
-  // 圆心/半径由开关的位置算出来（半径取到最远的那个角，保证铺满）。
+  // 圆形揭示：新主题从「你按下的那一格」处铺满整页，比一条掠光更直觉。
+  // 圆心/半径由那一格的位置算出来（半径取到最远的那个角，保证铺满）。
   // 揭示期间要临时挂 html.vt：View Transition 抓「新快照」是在下一帧，
   // 如果 body/nav 的 background 过渡正在跑，新快照抓到的是过渡起点（旧颜色），
   // 揭示出来就什么都没变 —— 这条是让整个效果成立的关键。
-  function reveal(btn: Element | null, next: Mode): void {
+  function reveal(origin: Element | null, next: Mode): void {
     let x = innerWidth;
     let y = 0;
-    if (btn) {
-      const r = btn.getBoundingClientRect();
+    if (origin) {
+      const r = origin.getBoundingClientRect();
       x = r.left + r.width / 2;
       y = r.top + r.height / 2;
     }
@@ -199,14 +191,15 @@
       });
   }
 
-  window.toggleTheme = (): string => {
-    const next = nextMode();
-    /* 只有配色真的会变才播整页揭示：从「手动深」切到「跟随 · 系统深」时颜色没动，
-       播一次全屏刷会让人以为点错了。这时角标那一层自己动，就是反馈。 */
+  /** 切到指定态：四格按钮与快捷键共用这一条路。
+   *  只有配色真的会变才播整页揭示；配色没变（手动浅 → 跟随·浅）时滑块挪一格就是反馈。 */
+  function go(next: Mode, origin: Element | null): string {
+    if (next === mode) return resolve();
+    lock();
     const recolour = resolve() !== colourFor(next);
     if (recolour && canViewTransition && !reduceMotion.matches) {
       try {
-        reveal(document.getElementById('themeToggle'), next);
+        reveal(origin, next);
       } catch {
         // 个别实现对 startViewTransition 的支持不完整（调用即抛），
         // 这时必须保证「主题切了」这件事仍然发生，再补上掠光回落。
@@ -219,6 +212,26 @@
       if (recolour && !reduceMotion.matches) playSheen();
     }
     return resolve();
+  }
+
+  /* 四格直选：一次点击直达。事件委托挂在 document 上：本脚本在 <head> 跑，
+     那时按钮还没解析出来。 */
+  document.addEventListener('click', (event) => {
+    const target = event.target as Element | null;
+    const opt = target?.closest?.('.theme-opt') as HTMLButtonElement | null;
+    if (!opt || opt.disabled) return;
+    const set = opt.dataset.set;
+    if (set !== 'light' && set !== 'dark' && set !== 'auto') return;
+    go(set, opt);
+  });
+
+  /* 键盘 T（keys.js）按固定顺序轮转：浅 → 深 → 跟随 → 浅。
+     不必再像单钮循环那样按系统色旋转 —— 每次都落在一格实心按钮上，滑块一定挪格，
+     不存在「点了没反应」的那条边。起点取当前亮着的那格，揭示圆心跟着它。 */
+  const CYCLE: Record<Mode, Mode> = { light: 'dark', dark: 'auto', auto: 'light' };
+  window.toggleTheme = (): string => {
+    const origin = document.querySelector('.theme-opt[aria-pressed="true"]');
+    return go(CYCLE[mode], origin);
   };
 })();
 
