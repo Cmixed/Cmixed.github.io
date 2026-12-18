@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="cmixed 主页">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4faf8"/>
+      <stop offset="1" stop-color="#e2f0ec"/>
+    </linearGradient>
+  </defs>
+  <!-- 深色版的镜像：墨底换纸底、亮青线换深青线；几何逐字相同，切换时只是反色 -->
+  <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#paper)" stroke="#0f766e" stroke-opacity=".38"/>
+  <g fill="none" stroke="#0b5f57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.6 14.5 16 7.2l9.4 7.3"/>
+    <path d="M9.2 13.1v11.5h13.6V13.1"/>
+    <path d="M13.4 24.6v-4.2a2.6 2.6 0 0 1 5.2 0v4.2"/>
+  </g>
+</svg>

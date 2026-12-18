@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="资源小窝">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4faf8"/>
+      <stop offset="1" stop-color="#e2f0ec"/>
+    </linearGradient>
+  </defs>
+  <!-- 与主页 / 博客共用浅色纸底与深青线，几何与深色版逐字相同 -->
+  <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#paper)" stroke="#0f766e" stroke-opacity=".38"/>
+  <g fill="none" stroke="#0b5f57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 6.6 25 11.4 16 16.2 7 11.4Z"/>
+    <path d="M7 11.4v9.4L16 25.6l9-4.8v-9.4"/>
+    <path d="M16 16.2v9.4"/>
+  </g>
+</svg>

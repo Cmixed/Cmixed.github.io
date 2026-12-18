@@ -79,4 +79,52 @@ describe('页面图标引用', () => {
       }
     }
   });
+
+  it('标签图标有深浅两版，每页的 data-light 都指向真实文件', () => {
+    for (const source of SOURCES) {
+      const html = readFileSync(join(ROOT, source), 'utf-8');
+      const match = html.match(/<link\s+rel="icon"[^>]*href="([^"]+)"[^>]*data-light="([^"]+)"/);
+      expect(match, source).not.toBeNull();
+      const dark = match?.[1] ?? '';
+      const light = match?.[2] ?? '';
+      expect(dark, source).toMatch(/\.svg$/);
+      expect(light, source).toMatch(/-light\.svg$/);
+      expect(light, source).toBe(dark.replace(/\.svg$/, '-light.svg'));
+      for (const href of [dark, light]) {
+        const asset = href.replace(/^(\.\.\/|\/)*/, '').replace(/^\.\//, '');
+        expect(existsSync(join(ROOT, 'public', asset)), `${source} → ${href}`).toBe(true);
+      }
+    }
+  });
+
+  it('三枚浅色 SVG 与深色版同构，只换底色与线色', () => {
+    for (const name of ['site', 'blog', 'nook']) {
+      const dark = readFileSync(join(ROOT, 'public', 'assets', 'icons', `${name}.svg`), 'utf-8');
+      const light = readFileSync(
+        join(ROOT, 'public', 'assets', 'icons', `${name}-light.svg`),
+        'utf-8'
+      );
+      expect(light, name).toContain('viewBox="0 0 32 32"');
+      // 几何逐字相同：只比 path 的 d，不比含颜色的 <g> 开标签
+      const paths = [...dark.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]);
+      expect(paths.length, name).toBeGreaterThan(0);
+      for (const d of paths) expect(light, name).toContain(`d="${d}"`);
+      expect(light, name).toContain('x="1" y="1" width="30" height="30" rx="9"');
+      // 浅色 = 纸底 + 深青线，沿用 light 主题的 --primary / --primary-text
+      expect(light, name).toContain('linearGradient');
+      expect(light, name).toContain('#f4faf8');
+      expect(light, name).toContain('#0b5f57');
+      expect(light, name).not.toContain('#7fe3cc');
+    }
+  });
+
+  it('主题脚本按生效配色换 favicon，并在 DOM 就绪后补一次', () => {
+    const theme = readFileSync(join(ROOT, 'src/client/theme.ts'), 'utf-8');
+    expect(theme).toContain('link[rel="icon"][data-light]');
+    expect(theme).toContain("light.replace(/-light\\.svg$/, '.svg')");
+    expect(theme).toContain("link.setAttribute('href', next)");
+    // theme.js 在 <head> 同步跑，那一刻 link 可能还没解析
+    expect(theme).toContain('() => applyFavicon(resolve())');
+    expect(theme).toContain('applyFavicon(theme);');
+  });
 });

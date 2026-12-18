@@ -107,6 +107,19 @@
     if (btn) btn.setAttribute('aria-label', label(nextMode()));
   }
 
+  /** 标签图标跟着生效配色换版。浅色路径由模板写在 data-light 上，去掉 -light
+   *  就是深色路径 —— 模板只需加一个属性，八页各自的路径深度也跟着保留。
+   *  theme.js 在 <head> 同步跑，那一刻 <link rel=icon> 可能还没解析，所以
+   *  DOMContentLoaded 再补一次；之后每次 apply() 都会重新对齐。 */
+  function applyFavicon(theme: 'light' | 'dark'): void {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"][data-light]');
+    const light = link?.dataset.light;
+    if (!link || !light) return;
+    const dark = light.replace(/-light\.svg$/, '.svg');
+    const next = theme === 'light' ? light : dark;
+    if (link.getAttribute('href') !== next) link.setAttribute('href', next);
+  }
+
   /** 落状态。两个属性永远一起写：颜色与来源分开，页脚那行 `Auto · ` 才不会
    *  与生效配色对不上。 */
   function apply(next: Mode, persist = true): void {
@@ -115,6 +128,7 @@
     h.setAttribute('data-theme', theme);
     h.setAttribute('data-theme-mode', next);
     syncToggle();
+    applyFavicon(theme);
     if (persist) {
       try {
         localStorage.setItem(MODE_KEY, next);
@@ -133,8 +147,10 @@
      否则读屏用户听到的是模板里那句静态的「切换主题」，没有当前态。 */
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', syncToggle, { once: true });
+    document.addEventListener('DOMContentLoaded', () => applyFavicon(resolve()), { once: true });
   } else {
     syncToggle();
+    applyFavicon(resolve());
   }
   systemDark.addEventListener('change', () => {
     // 只看「是不是跟随」：手动档不该被系统换色打断
