@@ -13,7 +13,8 @@
 > 21:38 角标圆点 → 22:04 整颗换 A → 22:20 图标缩小 + A 占角 → 22:32 图标挖缺口嵌 A →
 > 23:12 A 只在切进跟随时闪一次（试完即否，未落库）→ 23:52 跟随两态换成「环 + A」 →
 > 12-18 22:00 把单钮拆成四格直选（试完即否，已回退）→ 22:52 A 改实心、环收细到 r=8.9 →
-> **23:05 A 收进一次性过渡动画：稳定态只剩日 / 月，进自动闪一次环 + A**（当前）。
+> 23:05 A 收进一次性过渡动画：稳定态只剩日 / 月，进自动闪一次环 + A →
+> **23:15 标签图标出深浅两版，跟着网站主题切换**（当前）。
 
 ## 2026-11-29 21:30 导航 / 筛选 / 浮坞统一
 
@@ -769,3 +770,14 @@
 - **稳定态简化**：亮哪一枚只看 `data-theme`，不再看 `data-theme-mode`。于是「跟随 · 系统深」与「手动深」静态外观完全一致 —— 取舍是模式只能靠页脚 `Auto · ` 与 aria-label 说明，图标不再硬挤一个 1x 下读不清的字母。这也让 22:52 之前七版「让 A 常驻」的尝试彻底退场。
 - **无头实测**（1200×800、DPR1，逐帧读 computed opacity）：进自动 `moon 1 → moonauto 1（t=110/250）→ moon 1（t=580，门控已撤）`；系统转浅 `sun 1 → sunauto 1（t=250）→ sun 1（t=590）`；降低动效换色不写门控、直接落到目标图标。全程没有两枚同亮。
 - **验证**：`npx vp check` 通过（103 文件格式 / 92 文件 lint 类型）；`npx vp test run` 49 文件 / 415 项全过（新增「进入自动时闪一次 A」一组）；`npm run build` 通过；`check:cls` drift 0、非目录 CLS ≤ 0.0016。
+
+## 2026-12-18 23:15 标签图标出深浅两版，跟着网站主题切换
+
+- **需求**：嘉哥要求浏览器标签图标做深色 / 浅色两版，跟随网站主题切换 —— 不是跟随系统，是跟随 `data-theme`，所以 `<link media="(prefers-color-scheme)">` 那条路不能用（手动档会被系统带偏）。
+- **两版同构**：新增 `site-light.svg` / `blog-light.svg` / `nook-light.svg`，几何 path 与深色版逐字相同，只换配色：墨底渐变 → 纸底 `#f4faf8 → #e2f0ec`，亮青线 `#7fe3cc` → 深青线 `#0b5f57`（light 主题的 `--primary-text`），边线 `#0f766e`。在浅色标签栏里不会出现深块配淡线的低对比。
+- **模板只加一个属性**：八页的 `<link rel="icon">` 加 `data-light="…/*-light.svg"`。深色路径不重复写 —— `theme.ts` 的 `applyFavicon()` 把浅色路径去掉 `-light` 就是深色版；八页各自的相对深度（`assets/…` / `../assets/…` / `/assets/…`）也原样保留。
+- **首帧**：`theme.js` 在 `<head>` 同步跑，那一刻 `<link rel=icon>` 常常还没解析。`apply()` 里能换就换，`DOMContentLoaded` 再补一次；之后每次 `apply()` 自动对齐，手动切换 / 系统换色 / 跟随三态都覆盖。
+- **边界**：`apple-touch-icon` 仍是深色 SVG 生成的 192×192 PNG（`pnpm icons --check` 三枚全过）；`public/404.html` 不加载主题脚本，保持深色版，不假装会切。
+- **回归防线**（`icon-links.test.ts` 从 4 项增到 7 项）：八页 `data-light` 指向真实文件、且与 href 只差 `-light`；三枚浅版与深版 path 逐字相同且换成纸底深青；`theme.ts` 的 `applyFavicon` 有 DOMContentLoaded 补位。
+- **无头实测**：首页跟随·深 → 手动浅 → 手动深 → 跟随·深 → 系统转浅，五步 href 与 `data-theme` 全程一致；八个构建产物页的深浅两版图标 fetch 全部 200，静态 404 保持 `site.svg`。
+- **验证**：`npx vp check` 通过；`npx vp test run` 49 文件 / 418 项全过；`npm run build`、`check:cls`（drift 0）、`build-site-icons --check` 全绿。
