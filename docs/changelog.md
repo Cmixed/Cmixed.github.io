@@ -11,9 +11,8 @@
 > 2026-12-13 21:20 段的「设置里加跟随浏览器深浅主题」已被同日 21:38 段换成
 > **三态主题钮**（那个开关连同面板里的那行都已删除）；此后第三态的标识改了六轮 ——
 > 21:38 角标圆点 → 22:04 整颗换 A → 22:20 图标缩小 + A 占角 → 22:32 图标挖缺口嵌 A →
-> 23:12 A 只在切进跟随时闪一次（试完即否，未落库）→ 23:52 跟随两态换成「环 + A」；
-> **2026-12-18 22:35 起单钮循环整体拆成四格直选开关**（浅 / 深 / 跟随·浅 / 跟随·深，
-> 一次点击直达，见当日段）。
+> 23:12 A 只在切进跟随时闪一次（试完即否，未落库）→ 23:52 跟随两态换成「环 + A」 →
+> 12-18 22:00 把单钮拆成四格直选（试完即否，已回退）→ **22:52 A 改实心、环收细到 r=8.9**（当前）。
 
 ## 2026-11-29 21:30 导航 / 筛选 / 浮坞统一
 
@@ -747,16 +746,13 @@
 - **DOM 没变**：七个页面仍是四枚 `<span class="theme-icon xxx-icon">{{icon:xxx}}</span>`，只改 `icons.ts` 的两条路径与 `style.css` 的注释。
 - **验证**：`npx vp check` 通过（103 文件格式、92 文件 lint/类型）；`npx vp test run` **49 文件 / 414 项**全过；`npm run build` 通过（8 篇 / 26 标签 / 5 资源）；`check:cls` 全页 drift 0、非目录 CLS ≤ 0.0016。无头实测（1200×700、DPR2，真点三次）：跟随·浅 → 手动深 → 手动浅 → 跟随·浅，每一步 `data-theme` / `data-theme-mode` / 亮起的图标三者一致，钮仍是 32px。
 
-## 2026-12-18 22:35 主题钮改成四格直选：浅 / 深 / 跟随·浅 / 跟随·深
+## 2026-12-18 22:52 回退四格开关；跟随两态改成「细环 + 实心 A」
 
-- **改的是交互，不是图标**：这一轮的要求是「右上角四个主题按钮，两个深浅、两个自动深浅」。前六轮都是「一颗钮循环 + 看图标猜当前态」，这次拆成**四格真按钮**，一次点击直达；当前态由一枚滑动滑块表示。
-- **四格**：浅（`sun`）、深（`moon`）、跟随·浅（`sunauto`，闭环 + A）、跟随·深（`moonauto`，右上缺口环 + A）。前两格写 `mode = light / dark`；后两格都写 `auto`，画的是 auto 此刻解析出的两种结果。
-- **只有与系统同色的跟随格可选**：auto 的结果由系统决定 —— 系统是浅色时点不出「跟随 · 深」，与系统配色不同的那一格 `disabled`（0.32 不透明度），系统换色时两格的可选性翻转（`syncToggle()` 在 `systemDark` 的 change 里无论什么 mode 都会跑）。实测：系统浅时点 disabled 的跟随·深无任何变化。
-- **选中滑块**：`--theme-slot`（0/1/2/3）由 `data-theme` × `data-theme-mode` 四个组合在 CSS 里直接派生（`:root` 默认 1），`.theme-thumb` 用 `translateX(calc(var(--theme-slot) * (var(--cell-w) + var(--cell-gap))))` 停到对应格后；实心渐变 `--accent-fill` + 顶受光 `--accent-sheen`，选中格字色 `--accent-ink`，未选中 hover 才挂牌（`.theme-opt:not([aria-pressed="true"]):hover`）。实测滑块与选中格 left / top / width / height 偏差全为 0，图标 svg 18×18 且居中（偏差 0）。
-- **配色没变只挪滑块**：`recolour = resolve() !== colourFor(next)` 为假（手动浅 → 跟随·浅）时不播揭示，滑块挪一格即反馈；揭示圆心取被按下的那一格（`reveal(opt, next)`）。
-- **事件与入口**：`theme.ts` 在 `document` 上委托 `.theme-opt` 点击（`<head>` 里还没有按钮），同态早退；删掉 7 个模板里的内联 `window.toggleTheme()` 点击脚本与 `main.ts` 的点击监听 / 过渡锁（锁移进 theme.ts 的 `lock()`）。`window.toggleTheme` 保留给快捷键 T，按固定顺序轮转 浅 → 深 → 跟随 → 浅（`CYCLE`），删掉旧的按系统色旋转的 `nextMode()` / `label()` / `WORD`。
-- **`#themeToggle` 保留在容器 `<div class="theme-switch" role="group" aria-label="主题">` 上**：`fab.ts` 的落位（设置钮左侧、`navTools.appendChild(themeToggle)`）与 `keys.ts` 的 `aria-keyshortcuts="T"` 一行都不用改；`main.ts` 不再引用它。
-- **可访问性**：四格 `<button type="button" aria-pressed>`，`role=group`；不可选的跟随格原生 `disabled`；`DOMContentLoaded` 补一次 `syncToggle()`。选中色与滑块位置都不依赖 JS（CSS 读取 html 的两个属性，首帧前就位）。
-- **撤掉单钮的视图过渡**：`.theme-toggle { view-transition-name: theme-toggle }`、`::view-transition-old/new(theme-toggle)` 与 `toggle-out / toggle-in` 删除；整页圆形揭示（`::view-transition-new(root)`）保留。无 VT / 降低动效时滑块走 0.46s `--spring-press` 位移。
-- **尺寸**：格 28×32（触屏 30×36；≤360px 24×30）。`.nav-tools` 从 72px 宽变 158px；实测 390 / 360 / 320 / 768 / 1440 五档无横向溢出、导航高度恒 58px（含 320）。
-- **验证**：`npx vp check` 通过；`npx vp test run` **49 文件 / 416 项**全过（`theme-mode.test.ts` 重写为四格断言，`button-material.test.ts` / `lit-surfaces.test.ts` 的旧 `.theme-toggle` 条目换成 `.theme-thumb`）；`npm run build` 通过；`check:cls` 全页 drift 0、非目录 CLS ≤ 0.0016。无头实测（1200×800，`emulateMediaFeatures`）：初始跟随·浅 → 点深（滑块 0→30）→ 点跟随·浅 → 系统转深（自动落到跟随·深，滑块 60→90）→ 点被禁用的跟随·浅无效 → 点浅（手动；系统深，禁用停在跟随·浅）→ 系统转浅（禁用翻转）→ T 键三次轮转正确。
+- **先纠结构**：22:00 那版把主题钮拆成四格直选（浅 / 深 / 跟随·浅 / 跟随·深），嘉哥指出理解错了 —— 要的仍是**一个循环按钮**，四枚图标只是它的四种外观。已把七个模板、`theme.ts`、`main.ts`、`style.css`、三处测试全部回退到单钮版本，导航右组回到「设置 + 32px 圆钮」。这次只重构图标本身，不动交互。
+- **诊断上一版环 + A**：方向对（月牙内弧在数学上穿过中心，装不下可读的 A，跟随深只能用环），错在执行。描边 A 在 18px 下字腔只剩 **1px**，被自身 1.7 单位线宽填满，DPR12 采样实测是一颗楔形；环 r=9.7 的外径 10.6 单位比 `sun` 射线外径 9.6 还大，看着松。
+- **候选实测**（同一张页面、18px、DPR12 超采样到 1x，纯黑底纯白图）：A 环9.7 + 描边A9.9 → 字腔全糊、墨量 85.6；B 环8.9 + 描边A11 → 仍糊、80.0；**C 环8.9(1.45) + 实心A11.2 → 字腔完整、66.2**；D 环9.3 + 实心A12 → 清楚但偏重、72.2。取 C。
+- **定案**：A 用实心路径，顶点 y=6.4、脚 y=17.6（高 11.2 单位 = 8.4px），笔画约 1.5 单位、字腔约 2.4 单位（1.8px）；环收细到 r=8.9 / 线宽 1.45，外径 9.625 与太阳射线外径 9.6 齐平；跟随深仍用 `stroke-dasharray="74 26"` + `rotate(-30 12 12)` 切出右上缺口，与 `moon` 开口同向。两枚跟随图标**共用同一条 A 路径**，只换外壳。
+- **分量**：`sun` 47.4 / `moon` 57.5 / `sunauto` 66.2 / `moonauto` 55.6 px²（DPR12）。跟随深比手动深还轻，跟随浅重一档 —— 这档差来自闭环比缺口环多 26% 弧长，是完整度本身，不是叠加物。
+- **全站图标规范开一个明说的例外**：根元素仍统一 `fill="none"` + 1.7 描边，只有跟随两枚内部的字母 A 实心（`icons.test.ts` 注释与 `icons.ts` 顶部注释都已写明），理由与品牌标识相同：小尺寸下描边字母认不出来。
+- **`theme-mode.test.ts` 钉住**：A 路径出现次数为 2、带 `fill="currentColor" stroke="none"`、旧描边路径与 `r="9.7"` 环不许回来；七页四枚图标、单钮循环、配色与来源双属性等旧断言全部保留。
+- **验证**：`npx vp check` 通过（103 文件格式 / 92 文件 lint 类型）；`npx vp test run` 49 文件 / 414 项全过；`npm run build` 通过；`check:cls` drift 0、非目录 CLS ≤ 0.0016。无头真点（1200×800、DPR12）：跟随·浅 → 手动深 → 手动浅 → 跟随·浅，系统转深后自动落到跟随·深，四步 `data-theme` / `data-theme-mode` / 亮起的图标三者一致，按钮恒 32px，跟随深那枚 A 的字腔在 1x 下完整可见。
