@@ -11,8 +11,9 @@
 > 2026-12-13 21:20 段的「设置里加跟随浏览器深浅主题」已被同日 21:38 段换成
 > **三态主题钮**（那个开关连同面板里的那行都已删除）；此后第三态的标识改了六轮 ——
 > 21:38 角标圆点 → 22:04 整颗换 A → 22:20 图标缩小 + A 占角 → 22:32 图标挖缺口嵌 A →
-> 23:12 A 只在切进跟随时闪一次（试完即否，未落库）→ **23:52 跟随两态换成「环 + A」：
-> 闭环 = 浅、右上缺口环 = 深**（当前）。
+> 23:12 A 只在切进跟随时闪一次（试完即否，未落库）→ 23:52 跟随两态换成「环 + A」；
+> **2026-12-18 22:35 起单钮循环整体拆成四格直选开关**（浅 / 深 / 跟随·浅 / 跟随·深，
+> 一次点击直达，见当日段）。
 
 ## 2026-11-29 21:30 导航 / 筛选 / 浮坞统一
 
@@ -745,3 +746,17 @@
 - **顺带清掉上一轮的临时设施**：`@property --knock-r`、`theme-knock` / `theme-auto-mark` 两段 keyframes、`data-theme-intro` 门控、`--knock-x/--knock-y` 全部删除（`theme.ts` 回到 22:32 时的版本），`theme-mode.test.ts` 里对应的反向断言保留，防止它们再被加回去。
 - **DOM 没变**：七个页面仍是四枚 `<span class="theme-icon xxx-icon">{{icon:xxx}}</span>`，只改 `icons.ts` 的两条路径与 `style.css` 的注释。
 - **验证**：`npx vp check` 通过（103 文件格式、92 文件 lint/类型）；`npx vp test run` **49 文件 / 414 项**全过；`npm run build` 通过（8 篇 / 26 标签 / 5 资源）；`check:cls` 全页 drift 0、非目录 CLS ≤ 0.0016。无头实测（1200×700、DPR2，真点三次）：跟随·浅 → 手动深 → 手动浅 → 跟随·浅，每一步 `data-theme` / `data-theme-mode` / 亮起的图标三者一致，钮仍是 32px。
+
+## 2026-12-18 22:35 主题钮改成四格直选：浅 / 深 / 跟随·浅 / 跟随·深
+
+- **改的是交互，不是图标**：这一轮的要求是「右上角四个主题按钮，两个深浅、两个自动深浅」。前六轮都是「一颗钮循环 + 看图标猜当前态」，这次拆成**四格真按钮**，一次点击直达；当前态由一枚滑动滑块表示。
+- **四格**：浅（`sun`）、深（`moon`）、跟随·浅（`sunauto`，闭环 + A）、跟随·深（`moonauto`，右上缺口环 + A）。前两格写 `mode = light / dark`；后两格都写 `auto`，画的是 auto 此刻解析出的两种结果。
+- **只有与系统同色的跟随格可选**：auto 的结果由系统决定 —— 系统是浅色时点不出「跟随 · 深」，与系统配色不同的那一格 `disabled`（0.32 不透明度），系统换色时两格的可选性翻转（`syncToggle()` 在 `systemDark` 的 change 里无论什么 mode 都会跑）。实测：系统浅时点 disabled 的跟随·深无任何变化。
+- **选中滑块**：`--theme-slot`（0/1/2/3）由 `data-theme` × `data-theme-mode` 四个组合在 CSS 里直接派生（`:root` 默认 1），`.theme-thumb` 用 `translateX(calc(var(--theme-slot) * (var(--cell-w) + var(--cell-gap))))` 停到对应格后；实心渐变 `--accent-fill` + 顶受光 `--accent-sheen`，选中格字色 `--accent-ink`，未选中 hover 才挂牌（`.theme-opt:not([aria-pressed="true"]):hover`）。实测滑块与选中格 left / top / width / height 偏差全为 0，图标 svg 18×18 且居中（偏差 0）。
+- **配色没变只挪滑块**：`recolour = resolve() !== colourFor(next)` 为假（手动浅 → 跟随·浅）时不播揭示，滑块挪一格即反馈；揭示圆心取被按下的那一格（`reveal(opt, next)`）。
+- **事件与入口**：`theme.ts` 在 `document` 上委托 `.theme-opt` 点击（`<head>` 里还没有按钮），同态早退；删掉 7 个模板里的内联 `window.toggleTheme()` 点击脚本与 `main.ts` 的点击监听 / 过渡锁（锁移进 theme.ts 的 `lock()`）。`window.toggleTheme` 保留给快捷键 T，按固定顺序轮转 浅 → 深 → 跟随 → 浅（`CYCLE`），删掉旧的按系统色旋转的 `nextMode()` / `label()` / `WORD`。
+- **`#themeToggle` 保留在容器 `<div class="theme-switch" role="group" aria-label="主题">` 上**：`fab.ts` 的落位（设置钮左侧、`navTools.appendChild(themeToggle)`）与 `keys.ts` 的 `aria-keyshortcuts="T"` 一行都不用改；`main.ts` 不再引用它。
+- **可访问性**：四格 `<button type="button" aria-pressed>`，`role=group`；不可选的跟随格原生 `disabled`；`DOMContentLoaded` 补一次 `syncToggle()`。选中色与滑块位置都不依赖 JS（CSS 读取 html 的两个属性，首帧前就位）。
+- **撤掉单钮的视图过渡**：`.theme-toggle { view-transition-name: theme-toggle }`、`::view-transition-old/new(theme-toggle)` 与 `toggle-out / toggle-in` 删除；整页圆形揭示（`::view-transition-new(root)`）保留。无 VT / 降低动效时滑块走 0.46s `--spring-press` 位移。
+- **尺寸**：格 28×32（触屏 30×36；≤360px 24×30）。`.nav-tools` 从 72px 宽变 158px；实测 390 / 360 / 320 / 768 / 1440 五档无横向溢出、导航高度恒 58px（含 320）。
+- **验证**：`npx vp check` 通过；`npx vp test run` **49 文件 / 416 项**全过（`theme-mode.test.ts` 重写为四格断言，`button-material.test.ts` / `lit-surfaces.test.ts` 的旧 `.theme-toggle` 条目换成 `.theme-thumb`）；`npm run build` 通过；`check:cls` 全页 drift 0、非目录 CLS ≤ 0.0016。无头实测（1200×800，`emulateMediaFeatures`）：初始跟随·浅 → 点深（滑块 0→30）→ 点跟随·浅 → 系统转深（自动落到跟随·深，滑块 60→90）→ 点被禁用的跟随·浅无效 → 点浅（手动；系统深，禁用停在跟随·浅）→ 系统转浅（禁用翻转）→ T 键三次轮转正确。
