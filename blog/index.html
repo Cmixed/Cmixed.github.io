@@ -96,13 +96,12 @@
             <button class="fab-btn" id="filterToggle" type="button" title="筛选" aria-label="筛选文章" aria-expanded="false" aria-controls="filterPanel">
                 {{icon:tag}}
             </button>
-<div class="theme-switch" id="themeToggle" role="group" aria-label="主题">
-                <span class="theme-thumb" aria-hidden="true"></span>
-                <button type="button" class="theme-opt" data-set="light" aria-pressed="false" aria-label="浅色" title="浅色"><span class="theme-icon sun-icon">{{icon:sun}}</span></button>
-                <button type="button" class="theme-opt" data-set="dark" aria-pressed="false" aria-label="深色" title="深色"><span class="theme-icon moon-icon">{{icon:moon}}</span></button>
-                <button type="button" class="theme-opt" data-set="auto" data-when="light" aria-pressed="false" aria-label="跟随系统 · 浅色" title="跟随系统 · 浅色"><span class="theme-icon sunauto-icon">{{icon:sunauto}}</span></button>
-                <button type="button" class="theme-opt" data-set="auto" data-when="dark" aria-pressed="false" aria-label="跟随系统 · 深色" title="跟随系统 · 深色"><span class="theme-icon moonauto-icon">{{icon:moonauto}}</span></button>
-            </div>
+            <button class="theme-toggle" id="themeToggle" aria-label="切换主题">
+                    <span class="theme-icon moon-icon">{{icon:moon}}</span>
+                    <span class="theme-icon sun-icon">{{icon:sun}}</span>
+                    <span class="theme-icon sunauto-icon">{{icon:sunauto}}</span>
+                    <span class="theme-icon moonauto-icon">{{icon:moonauto}}</span>
+            </button>
         </div>
     </nav>
 
@@ -137,6 +136,9 @@
     <script src="../list.js"></script>
     <script>
         (function() {
+            document.getElementById('themeToggle').addEventListener('click', function() {
+                window.toggleTheme();
+            });
 
             var filters;
             var search = window.initListSearch({

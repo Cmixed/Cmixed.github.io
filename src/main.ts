@@ -71,6 +71,7 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;');
 }
 
+const themeToggle = document.getElementById('themeToggle') as HTMLButtonElement;
 const html = document.documentElement;
 const footerStatus = document.getElementById('footerStatus') as HTMLElement;
 
@@ -87,9 +88,19 @@ function updateThemeText(): void {
 
 updateThemeText();
 
-/* 四格主题钮的点击由 theme.js 统一委托（所有页面都有它，不再依赖首页这份脚本）；
-   这里只等它广播 —— 主题有两条来源（手动 / 跟随系统时系统换色），只有 theme.js
-   知道最终结果，自己听媒体查询会被手动档的系统换色带偏。 */
+themeToggle.addEventListener('click', () => {
+  document.body.classList.add('theme-transitioning');
+  try {
+    window.toggleTheme();
+  } finally {
+    setTimeout(() => {
+      document.body.classList.remove('theme-transitioning');
+    }, 300);
+  }
+});
+
+/* 主题有两条来源（手动 / 跟随系统时系统换色），只有 theme.js 知道最终结果。
+   这里等它广播，不再自己听媒体查询 —— 否则手动档会被系统换色带偏。 */
 document.addEventListener('themechange', updateThemeText);
 
 const texts = [
