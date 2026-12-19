@@ -7404,7 +7404,11 @@ html.card-preview-mode [data-card] {
 .filter-values {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px;
+    /* 列间留 10px：左列数字的右边缘到右列标签的左边缘从 22.8px 拉到约 30px，
+       消掉「1 代码规范」那种串读。行距仍是 2px，两列保持连续块而不是网格线。
+       不画竖线 —— 那是流式列表，不是两栏表格，线还会劈开选中态的整行底色。 */
+    column-gap: 10px;
+    row-gap: 2px;
     min-width: 0;
 }
 

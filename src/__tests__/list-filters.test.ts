@@ -137,6 +137,18 @@ describe('筛选工作台：构建期结构', () => {
     expect(css).toMatch(/@media \(max-width: 1279px\)[\s\S]*?width: min\(560px/);
   });
 
+  it('列间距与行距分离，数字与下一标签之间留出呼吸', () => {
+    /* 默认 gap:2px 时左列数字右边缘到右列标签左边缘只有 22.8px，
+       约等于 1.75 个中文字宽，和同一行里的 space-between 大空白对比之下会串读。
+       列间拉到 10px 约 30px；行距仍 2px，两列保持连续块。 */
+    const block = css.match(/\.filter-values \{([\s\S]*?)\}/)?.[1] ?? '';
+    expect(block).toContain('column-gap: 10px');
+    expect(block).toContain('row-gap: 2px');
+    expect(block).not.toMatch(/(?:^|\n)\s*gap:/);
+    // 不靠竖线分组：流式列表不是表格，竖线还会劈开选中态的整行底色
+    expect(css).not.toContain('.filter-values::before');
+  });
+
   it('客户端不再有分面内搜索，找标签与找内容都归导航搜索', () => {
     const script = read('src/client/filters.ts');
     expect(script).not.toContain('.filter-facet-search');
