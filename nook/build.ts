@@ -354,6 +354,7 @@ async function build(): Promise<void> {
     total: resources.length,
     unit: '个',
     ariaLabel: '资源筛选',
+    identityIcon: icon('nook'),
   });
   const resourcesHtml = renderResources(resources);
 

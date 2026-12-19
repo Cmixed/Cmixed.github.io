@@ -18,7 +18,7 @@ import {
 } from '../src/lib/build-utils';
 import { renderCard } from '../src/lib/card';
 import { renderFilterPanel } from '../src/lib/filters';
-import { cardAttribute, replaceIcons } from '../src/lib/icons';
+import { cardAttribute, icon, replaceIcons } from '../src/lib/icons';
 
 // --- Diagram pre-rendering: Mermaid source → pele → inline SVG ---
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -562,6 +562,7 @@ ${sitemapUrls}
     total: posts.length,
     unit: '篇',
     ariaLabel: '标签筛选',
+    identityIcon: icon('blog'),
   });
   const postsHtml = posts
     .map((p) => {

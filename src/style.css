@@ -7270,6 +7270,21 @@ html.card-preview-mode [data-card] {
     min-width: 0;
 }
 
+/* 栏目身份：博客折角稿纸 / 小窝收纳盒。与「篇 / 个」同色，只低声说明是哪一页 ——
+   滚到标签长尾时分面标题都滚走了，这枚图标是视野里唯一还在的身份锚点。 */
+.list-filters-mark {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink-3);
+}
+
+.list-filters-mark svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+    stroke-width: 1.7;
+}
+
 .list-filters-count {
     display: inline-flex;
     align-items: baseline;
@@ -7386,31 +7401,6 @@ html.card-preview-mode [data-card] {
     color: var(--ink-3);
 }
 
-.filter-facet-search {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto;
-    height: 30px;
-    margin: 0;
-    padding: 0 0.55rem;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--surface-raised);
-    color: var(--ink-1);
-    font: inherit;
-    font-size: 0.74rem;
-}
-
-.filter-facet-search::placeholder {
-    color: var(--ink-3);
-}
-
-.filter-facet-search:focus-visible {
-    border-color: var(--line-accent);
-    outline: 2px solid var(--line-accent);
-    outline-offset: 1px;
-}
-
 .filter-values {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7431,6 +7421,27 @@ html.card-preview-mode [data-card] {
 /* 长标签跨两列；在窄屏单列里这个属性自然失效 */
 .filter-value.is-wide {
     grid-column: 1 / -1;
+}
+
+/* 热度断层：跨满两列的一条淡线，标「热门 → 长尾」这一次分界。
+   不是分组框、不占交互 —— 只是给扫读一个停靠点。 */
+.filter-facet-split {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.45rem 0 0.2rem;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+}
+
+.filter-facet-split::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--line);
 }
 
 /* 行是「目录行」而不是一颗颗胶囊：整行可点、左标签右计数 */
@@ -7538,8 +7549,12 @@ html.card-preview-mode [data-card] {
         display: none;
         position: fixed;
         z-index: 220;
-        left: 0.5rem;
-        right: 0.5rem;
+        /* 平板别铺满：全宽抽屉把两列标签各拉到 500px，计数被推到两端、
+           行高也跟着虚高。限到 560px 居中，标签密度回到桌面栏的水平。 */
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: min(560px, calc(100% - 1rem));
         bottom: 0.5rem;
         top: auto;
         max-height: min(80dvh, 720px);
@@ -7604,12 +7619,6 @@ html.card-preview-mode [data-card] {
         height: 44px;
         min-height: 44px;
         padding: 0 0.65rem;
-    }
-
-    .filter-facet-search {
-        height: 38px;
-        /* iOS 聚焦 <16px 会放大整页；筛选搜索框也按搜索框的 16px 档 */
-        font-size: 16px;
     }
 
     .filter-facet-head {

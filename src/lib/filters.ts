@@ -39,10 +39,14 @@ export interface FilterPanelOptions {
   /** 数量单位：篇 / 个。 */
   unit: string;
   ariaLabel: string;
+  /** 栏目身份图标（blog / nook），静默色，滚动到标签长尾时仍看得见是哪一页。 */
+  identityIcon?: string;
 }
 
 /* 按粗估的渲染宽度判断是否要跨两列：中文字宽约 13px，ASCII 约 7.4px。
-   阈值 80px 留出计数和左右内边距；真正的断行仍由 CSS grid 决定。 */
+   阈值 112px：面板两列每列约 110px，减去计数(约 14px)与内边距(约 20px)后
+   可用 76px —— 但短标签仍按两列排才不破坏节奏，只有真正放不下的才跨列。
+   80px 那版让「大规模软件开发」(91px) 也跨整行，把两列网格打断。 */
 function displayWidth(label: string): number {
   let width = 0;
   for (const char of label) {
@@ -51,23 +55,31 @@ function displayWidth(label: string): number {
   return width;
 }
 
-const WIDE_LABEL_WIDTH = 80;
+const WIDE_LABEL_WIDTH = 112;
+
+/* 热度断层：计数降序排，从「≥2 篇」掉到「1 篇」的那道坎。
+   只标一次、标在长尾第一项之前 —— 每档都标的话线比内容还多。
+   构建期静态插入：它标的是「原本的长尾从哪开始」，客户端重算计数时
+   不跟着动，避免筛选时标签跳来跳去。 */
+const HOT_MIN_COUNT = 2;
 
 function renderFacet(facet: FilterFacet): string {
-  const searchable = facet.values.length > 10;
   const id = `facet-${escapeXml(facet.key)}`;
-  const search = searchable
-    ? `<input class="filter-facet-search" type="search" data-facet-search="${escapeXml(
-        facet.key
-      )}" placeholder="搜索…" aria-label="搜索${escapeXml(facet.label)}" />`
-    : '';
+  let splitPlaced = false;
   const values = facet.values
-    .map((item) => {
+    .map((item, index) => {
+      const split =
+        index > 0 && item.count < HOT_MIN_COUNT && (facet.values[0]?.count ?? 0) >= HOT_MIN_COUNT;
+      const showSplit = split && !splitPlaced;
+      if (split) splitPlaced = true;
       const icon = item.icon
         ? `<span class="filter-value-icon" aria-hidden="true">${item.icon}</span>`
         : '';
       const wide = displayWidth(item.label) > WIDE_LABEL_WIDTH ? ' is-wide' : '';
-      return `<button type="button" class="list-chip filter-value${wide}" data-facet="${escapeXml(
+      const divider = showSplit
+        ? '<div class="filter-facet-split" role="separator" aria-label="热门与长尾分界"><span>长尾</span></div>'
+        : '';
+      return `${divider}<button type="button" class="list-chip filter-value${wide}" data-facet="${escapeXml(
         facet.key
       )}" data-value="${escapeXml(item.value)}" data-count="${item.count}" aria-pressed="false">
         <span class="list-chip-label">${icon}<span class="list-chip-text">${escapeXml(
@@ -85,7 +97,6 @@ function renderFacet(facet: FilterFacet): string {
   )}" aria-labelledby="${id}">
     <div class="filter-facet-head">
         <h3 class="filter-facet-title" id="${id}">${escapeXml(facet.label)}</h3>
-        ${search}
     </div>
     <div class="filter-values">${values}</div>
   </section>`;
@@ -101,6 +112,7 @@ export function renderFilterPanel(opts: FilterPanelOptions): string {
   )}" data-unit="${escapeXml(opts.unit)}">
     <div class="list-filters-head">
         <div class="list-filters-status">
+            ${opts.identityIcon ? `<span class="list-filters-mark" aria-hidden="true">${opts.identityIcon}</span>` : ''}
             <span class="list-filters-count" id="filterCount" role="status" aria-live="polite"><span class="filter-count-num">${opts.total}</span><span class="filter-count-unit">${escapeXml(
               opts.unit
             )}</span></span>

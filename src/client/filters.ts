@@ -23,7 +23,6 @@
     cardAttr: string;
     values: Set<string>;
     buttons: HTMLButtonElement[];
-    search: HTMLInputElement | null;
   }
 
   function splitValues(raw: string | null): string[] {
@@ -67,7 +66,6 @@
         cardAttr: section.dataset.cardAttr || `data-${key}`,
         values,
         buttons,
-        search: section.querySelector<HTMLInputElement>('.filter-facet-search'),
       });
     });
 
@@ -193,13 +191,6 @@
           button.classList.toggle('active', on);
           button.setAttribute('aria-pressed', String(on));
         }
-        if (facet.search) {
-          const query = facet.search.value.trim().toLowerCase();
-          for (const button of facet.buttons) {
-            const hidden = !!query && !labelOf(button).toLowerCase().includes(query);
-            button.hidden = hidden;
-          }
-        }
       }
     }
 
@@ -245,7 +236,6 @@
           toggle(facet.key, button.dataset.value || '');
         });
       }
-      facet.search?.addEventListener('input', refresh);
     }
 
     selectedEl?.addEventListener('click', (event) => {

@@ -26,12 +26,14 @@ describe('筛选工作台：构建期结构', () => {
         param: 'tags',
         cardAttr: 'data-tags',
         values: [
-          ...Array.from({ length: 12 }, (_, i) => ({
+          { value: 'hot', label: 'C++', count: 3 },
+          { value: 'warm', label: '工具', count: 2 },
+          ...Array.from({ length: 10 }, (_, i) => ({
             value: `tag-${i}`,
             label: `标签 ${i}`,
-            count: i + 1,
+            count: 1,
           })),
-          { value: 'large', label: '大规模软件开发', count: 2 },
+          { value: 'large', label: '这是一个非常非常长的标签名称', count: 1 },
         ],
       },
     ],
@@ -57,15 +59,41 @@ describe('筛选工作台：构建期结构', () => {
     expect(html).not.toMatch(
       /class="list-chip filter-value[^"]*is-wide[^"]*"[^>]*data-value="tag-0"/
     );
-    expect(html).toContain('class="filter-facet-search"');
-    expect(html).toContain('placeholder="搜索…"');
-    // 标题与搜索框同一行，不再把「标签 / 搜索标签」上下重复一遍
+    // 标签池不再自带搜索：导航搜索已覆盖「按标签找内容」，两个搜索框只会互相干扰
+    expect(html).not.toContain('filter-facet-search');
+    expect(html).not.toContain('data-facet-search');
+    expect(html).not.toContain('placeholder="搜索…"');
     expect(html).toContain('class="filter-facet-head"');
-    expect(html).not.toContain('placeholder="搜索标签"');
     // 旧结构彻底消失
     expect(html).not.toContain('list-chip-all');
     expect(html).not.toContain('list-chip-more');
     expect(html).not.toContain('is-tail');
+  });
+
+  it('只在热度从 ≥2 掉到 1 处标一次分界，长标签不打断两列', () => {
+    expect(html.match(/class="filter-facet-split"/g)).toHaveLength(1);
+    // 分界线落在长尾第一项之前、热门两项之后
+    const splitAt = html.indexOf('class="filter-facet-split"');
+    expect(html.indexOf('data-value="hot"')).toBeLessThan(splitAt);
+    expect(html.indexOf('data-value="warm"')).toBeLessThan(splitAt);
+    expect(html.indexOf('data-value="tag-0"')).toBeGreaterThan(splitAt);
+    // 91px 级的标签回到两列，只有真正放不下的才跨行
+    const original = renderFilterPanel({
+      facets: [
+        {
+          key: 'tag',
+          label: '标签',
+          param: 'tags',
+          cardAttr: 'data-tags',
+          values: [{ value: 'mid', label: '大规模软件开发', count: 1 }],
+        },
+      ],
+      total: 1,
+      unit: '篇',
+      ariaLabel: '标签筛选',
+    });
+    expect(original).not.toMatch(/is-wide[^"]*"[^>]*data-value="mid"/);
+    expect(read('src/lib/filters.ts')).toContain('const WIDE_LABEL_WIDTH = 112');
   });
 
   it('博客 / 小窝都走同一份渲染器，小窝多一个标签分面', () => {
@@ -83,6 +111,39 @@ describe('筛选工作台：构建期结构', () => {
     expect(nook).toContain("key: 'tag'");
     expect(nook).toContain("cardAttr: 'data-category'");
     expect(nook).toContain("cardAttr: 'data-tags'");
+  });
+
+  it('两页各传一枚栏目图标，落在滚动时不消失的头部', () => {
+    const blog = read('blog/build.ts');
+    const nook = read('nook/build.ts');
+    expect(blog).toContain("identityIcon: icon('blog')");
+    expect(nook).toContain("identityIcon: icon('nook')");
+    expect(blog).not.toContain("identityIcon: icon('nook')");
+    expect(nook).not.toContain("identityIcon: icon('blog')");
+    // 渲染器把图标插在计数行、且 aria-hidden —— 页面身份由导航与标题承担，
+    // 读屏不必再听一遍「这是博客」
+    expect(read('src/lib/filters.ts')).toContain(
+      '<span class="list-filters-mark" aria-hidden="true">${opts.identityIcon}</span>'
+    );
+    expect(css).toContain('.list-filters-mark svg {');
+    expect(css).toContain('width: 14px;');
+  });
+
+  it('平板抽屉限宽居中，不再把两列标签拉到全屏宽', () => {
+    /* 1100px 平板下 left/right 各 0.5rem 会让 sheet 铺满，标签两列各 500px、
+       计数被推到两端。改成定宽居中，密度回到桌面栏的水平。 */
+    expect(css).toContain('width: min(560px, calc(100% - 1rem));');
+    expect(css).toContain('transform: translateX(-50%);');
+    expect(css).toMatch(/@media \(max-width: 1279px\)[\s\S]*?width: min\(560px/);
+  });
+
+  it('客户端不再有分面内搜索，找标签与找内容都归导航搜索', () => {
+    const script = read('src/client/filters.ts');
+    expect(script).not.toContain('.filter-facet-search');
+    expect(script).not.toContain('facet.search');
+    // 导航搜索仍与筛选联动，这条不能一起删掉
+    expect(script).toContain('matchesQuery');
+    expect(css).not.toContain('.filter-facet-search');
   });
 });
 
