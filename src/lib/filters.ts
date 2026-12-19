@@ -63,23 +63,62 @@ const WIDE_LABEL_WIDTH = 112;
    不跟着动，避免筛选时标签跳来跳去。 */
 const HOT_MIN_COUNT = 2;
 
+/* 列间竖线只画在「右边这一行确实还有一枚」的 chip 上。
+   跨整行的元素（长尾分界、is-wide）会强制换行，所以先按行分组再标；一行只剩
+   一颗时不画，否则分面只有一项时右侧会凭空挂一条线。
+   两套列数：桌面栏与手机 2 列，平板抽屉 3 列 —— 各算一份，CSS 按断点取用。 */
+function gutterFlags(fullWidth: boolean[], columns: number): boolean[] {
+  const flags = fullWidth.map(() => false);
+  let run: number[] = [];
+  const flush = () => {
+    for (let i = 0; i < run.length - 1; i += 1) flags[run[i]] = true;
+    run = [];
+  };
+  fullWidth.forEach((full, index) => {
+    if (full) {
+      flush();
+      return;
+    }
+    run.push(index);
+    if (run.length === columns) flush();
+  });
+  flush();
+  return flags;
+}
+
 function renderFacet(facet: FilterFacet): string {
   const id = `facet-${escapeXml(facet.key)}`;
   let splitPlaced = false;
-  const values = facet.values
-    .map((item, index) => {
-      const split =
-        index > 0 && item.count < HOT_MIN_COUNT && (facet.values[0]?.count ?? 0) >= HOT_MIN_COUNT;
-      const showSplit = split && !splitPlaced;
-      if (split) splitPlaced = true;
+  type Entry = { kind: 'split' } | { kind: 'chip'; item: FilterValue };
+  const entries: Entry[] = [];
+  facet.values.forEach((item, index) => {
+    const split =
+      index > 0 && item.count < HOT_MIN_COUNT && (facet.values[0]?.count ?? 0) >= HOT_MIN_COUNT;
+    if (split && !splitPlaced) {
+      entries.push({ kind: 'split' });
+      splitPlaced = true;
+    }
+    entries.push({ kind: 'chip', item });
+  });
+
+  const fullWidth = entries.map(
+    (entry) => entry.kind === 'split' || displayWidth(entry.item.label) > WIDE_LABEL_WIDTH
+  );
+  const left2 = gutterFlags(fullWidth, 2);
+  const mid3 = gutterFlags(fullWidth, 3);
+
+  const values = entries
+    .map((entry, slot) => {
+      if (entry.kind === 'split') {
+        return '<div class="filter-facet-split" role="separator" aria-label="热门与长尾分界"><span>长尾</span></div>';
+      }
+      const { item } = entry;
       const icon = item.icon
         ? `<span class="filter-value-icon" aria-hidden="true">${item.icon}</span>`
         : '';
       const wide = displayWidth(item.label) > WIDE_LABEL_WIDTH ? ' is-wide' : '';
-      const divider = showSplit
-        ? '<div class="filter-facet-split" role="separator" aria-label="热门与长尾分界"><span>长尾</span></div>'
-        : '';
-      return `${divider}<button type="button" class="list-chip filter-value${wide}" data-facet="${escapeXml(
+      const gutter = `${left2[slot] ? ' is-left' : ''}${mid3[slot] ? ' is-mid' : ''}`;
+      return `<button type="button" class="list-chip filter-value${wide}${gutter}" data-facet="${escapeXml(
         facet.key
       )}" data-value="${escapeXml(item.value)}" data-count="${item.count}" aria-pressed="false">
         <span class="list-chip-label">${icon}<span class="list-chip-text">${escapeXml(

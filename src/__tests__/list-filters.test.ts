@@ -102,6 +102,49 @@ describe('筛选工作台：构建期结构', () => {
     expect(read('src/lib/filters.ts')).toContain('const WIDE_LABEL_WIDTH = 112');
   });
 
+  it('列间竖线只在右边还有一枚时出现，三列布局另算一份', () => {
+    /* 2 列：左列带 is-left；3 列：前两列带 is-mid。跨整行的元素（长尾分界、
+       is-wide）会强制换行，两套列位必须分别重算，不能沿用同一个计数器。 */
+    expect(html).toMatch(/class="list-chip filter-value is-left is-mid"[^>]*data-value="hot"/);
+    // warm 在 3 列布局里是这一行最后一颗（右边没有第三颗），不该挂线
+    expect(html).toMatch(/class="list-chip filter-value"[^>]*data-value="warm"/);
+    // 3 列里处在第 3 格的 tag-2 只有 2 列的 is-left，没有 is-mid
+    expect(html).toMatch(/class="list-chip filter-value is-left"[^>]*data-value="tag-2"/);
+    expect(html).toMatch(/class="list-chip filter-value is-mid"[^>]*data-value="tag-1"/);
+    // 长尾最后一项单独占一行之尾：两套列位都不该有线
+    expect(html).toMatch(/class="list-chip filter-value"[^>]*data-value="tag-9"/);
+    // 跨整行的长标签不挂列线
+    expect(html).toMatch(/class="list-chip filter-value is-wide"[^>]*data-value="large"/);
+
+    // 分面只有一项时右侧不能凭空多一条线
+    const single = renderFilterPanel({
+      facets: [
+        {
+          key: 'tag',
+          label: '标签',
+          param: 'tags',
+          cardAttr: 'data-tags',
+          values: [{ value: 'only', label: '唯一', count: 1 }],
+        },
+      ],
+      total: 1,
+      unit: '篇',
+      ariaLabel: '标签筛选',
+    });
+    expect(single).toMatch(/class="list-chip filter-value"[^>]*data-value="only"/);
+
+    // 线的形状：1px、落在 10px 沟正中、两端淡出、随行高缩放
+    expect(css).toContain('.filter-value.is-left::after');
+    expect(css).toContain('.filter-value.is-mid::after');
+    expect(css).toContain('right: -5.5px;');
+    expect(css).toContain('height: 46%;');
+    expect(css).toContain('pointer-events: none;');
+    // 平板抽屉 ≥496px 开三列并切到 is-mid
+    expect(css).toMatch(
+      /@media \(min-width: 496px\) and \(max-width: 1279px\)[\s\S]*?repeat\(3, minmax\(0, 1fr\)\)[\s\S]*?is-mid::after \{\s*display: block;/
+    );
+  });
+
   it('博客 / 小窝都走同一份渲染器，小窝多一个标签分面', () => {
     const blog = read('blog/build.ts');
     const nook = read('nook/build.ts');

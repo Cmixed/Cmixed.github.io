@@ -7431,11 +7431,47 @@ html.card-preview-mode [data-card] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     /* 列间留 10px：左列数字的右边缘到右列标签的左边缘从 22.8px 拉到约 30px，
-       消掉「1 代码规范」那种串读。行距仍是 2px，两列保持连续块而不是网格线。
-       不画竖线 —— 那是流式列表，不是两栏表格，线还会劈开选中态的整行底色。 */
+       消掉「1 代码规范」那种串读。行距仍是 2px，两列保持连续块。
+       沟里那道 1px 小竖线（见下方 .is-left::after）只画在「右边还有一枚」的
+       行上，落在 10px 沟正中，不碰两边的选中底色，所以不是表格线。 */
     column-gap: 10px;
     row-gap: 2px;
     min-width: 0;
+}
+
+/* 列间小竖线：沿用导航 / 坞里那条 1px 压痕的语言 —— 两端淡出，只占行高中段。
+   .is-left = 2 列布局中的左列；.is-mid = 3 列布局中的前两列（平板抽屉）。
+   构建期按行分组算出「右边有邻居」的 chip，所以一行只剩一颗时线不出现。
+   right 取沟宽的一半：10px / 2 = 5px，再减半像素让 1px 线落在正中。 */
+.list-filters-panel .filter-values .filter-value.is-left::after,
+.list-filters-panel .filter-values .filter-value.is-mid::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: -5.5px;
+    width: 1px;
+    /* 行高自适应：30px 行约 14px、44px 触控行约 20px，始终是行高的中段 */
+    height: 46%;
+    transform: translateY(-50%);
+    background: linear-gradient(
+        to bottom,
+        transparent,
+        var(--line) 30%,
+        var(--line) 70%,
+        transparent
+    );
+    pointer-events: none;
+}
+
+/* 默认是 2 列：只有 .is-left 生效。两类同时挂在同一颗上是常态（左列 chip 在
+   3 列里也常处前两格），所以顺序有意义：先关 is-mid、再开 is-left，后者胜出；
+   3 列断点里把顺序反过来（先关 is-left、再开 is-mid）。 */
+.list-filters-panel .filter-values .filter-value.is-mid::after {
+    display: none;
+}
+
+.list-filters-panel .filter-values .filter-value.is-left::after {
+    display: block;
 }
 
 .filter-values .list-chip-label {
@@ -7476,6 +7512,7 @@ html.card-preview-mode [data-card] {
 
 /* 行是「目录行」而不是一颗颗胶囊：整行可点、左标签右计数 */
 .list-filters-panel .filter-values .list-chip {
+    position: relative;
     width: 100%;
     height: 30px;
     padding: 0 0.5rem 0 0.6rem;
@@ -7660,5 +7697,23 @@ html.card-preview-mode [data-card] {
     .filter-selected-chip {
         height: 24px;
         font-size: 0.72rem;
+    }
+}
+
+/* 平板抽屉够宽时一行放三颗：560px 面板减去内边距与两道 10px 沟，每颗约 143px，
+   「大规模软件开发」这类 91px 标签仍完整显示，不必截断。
+   面板宽 = min(560px, 100% - 1rem)，视口 ≥496px 时可用宽 ≥480px，故以此为界。
+   同时把列间竖线从 .is-left 切到 .is-mid（每行前两列右侧各一道）。 */
+@media (min-width: 496px) and (max-width: 1279px) {
+    .list-filters-panel .filter-values {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .list-filters-panel .filter-values .filter-value.is-left::after {
+        display: none;
+    }
+
+    .list-filters-panel .filter-values .filter-value.is-mid::after {
+        display: block;
     }
 }
