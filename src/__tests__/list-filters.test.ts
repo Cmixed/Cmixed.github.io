@@ -42,13 +42,19 @@ describe('筛选工作台：构建期结构', () => {
     ariaLabel: '标签筛选',
   });
 
-  it('输出分面、计数、已选摘要与搜索框', () => {
+  it('输出分面与计数，已选槽位挂在分面标题右侧', () => {
     expect(html).toContain('id="filterPanel"');
     expect(html).toContain('data-unit="篇"');
     expect(html).toContain('id="filterCount"');
     expect(html).toContain('class="filter-count-num">8');
     expect(html).toContain('class="filter-count-unit">篇');
-    expect(html).toContain('id="filterSelected"');
+    // 面板顶部那行已选摘要已删：它选中时才出现，把桌面面板撑高 37.6px
+    expect(html).not.toContain('id="filterSelected"');
+    expect(html).not.toContain('list-filters-selected');
+    expect(html).toContain('data-selected-for="tag"');
+    expect(html).toMatch(
+      /<div class="filter-facet-head">[\s\S]*?filter-facet-title[\s\S]*?data-selected-for="tag"[\s\S]*?<\/div>/
+    );
     expect(html).toContain('id="filterClear"');
     expect(html).toContain('class="filter-facet" data-facet="tag"');
     expect(html).toContain('data-param="tags"');
@@ -147,6 +153,32 @@ describe('筛选工作台：构建期结构', () => {
     expect(block).not.toMatch(/(?:^|\n)\s*gap:/);
     // 不靠竖线分组：流式列表不是表格，竖线还会劈开选中态的整行底色
     expect(css).not.toContain('.filter-values::before');
+  });
+
+  it('选中标签不改面板高度：头部与标题行锁高，chip 不换行', () => {
+    /* 实测：原实现选中后桌面面板 550 → 587.6px。两处来源 ——
+       顶部已选行 +33.1px（21.9 高 + 0.7rem 间距）、「清除全部」出现把头部撑高 4.5px。 */
+    /* 桌面栏与抽屉态各有一条同名规则，取带 space-between 的那条。 */
+    const head =
+      [...css.matchAll(/\.list-filters-head \{([\s\S]*?)\}/g)]
+        .map((m) => m[1])
+        .find((block) => block.includes('space-between')) ?? '';
+    expect(head).toContain('min-height: 31px');
+    const facetHead = css.match(/\.filter-facet-head \{([\s\S]*?)\}/)?.[1] ?? '';
+    expect(facetHead).toContain('min-height: 20px');
+    const box = css.match(/\.filter-facet-selected \{([\s\S]*?)\}/)?.[1] ?? '';
+    expect(box).toContain('overflow: hidden');
+    expect(box).toContain('margin-left: auto');
+    const chip = css.match(/\.filter-selected-chip \{([\s\S]*?)\}/)?.[1] ?? '';
+    expect(chip).toContain('height: 18px');
+    expect(chip).toContain('max-width: 96px');
+    expect(css).toContain('.filter-selected-more');
+
+    const script = read('src/client/filters.ts');
+    expect(script).toContain('MAX_VISIBLE_CHIPS = 2');
+    expect(script).toContain('selectedBoxes');
+    expect(script).not.toContain('filterSelected');
+    expect(script).toContain("panel.addEventListener('click'");
   });
 
   it('客户端不再有分面内搜索，找标签与找内容都归导航搜索', () => {

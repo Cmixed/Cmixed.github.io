@@ -7258,6 +7258,8 @@ html.card-preview-mode [data-card] {
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
+    /* 「清除全部」从 hidden 出现时不能把头部撑高：空态与选中态都锁在同一高度 */
+    min-height: 31px;
     margin-bottom: 0.65rem;
     padding-bottom: 0.55rem;
     border-bottom: 1px solid var(--line);
@@ -7324,34 +7326,46 @@ html.card-preview-mode [data-card] {
     background: var(--wash-accent);
 }
 
-.list-filters-selected[hidden],
 .list-filters-clear[hidden],
-.filter-value[hidden] {
+.filter-value[hidden],
+.filter-facet-selected[hidden] {
     display: none;
 }
 
-.list-filters-selected {
+/* 已选 chip 贴在分面标题右侧 —— 不再独占面板顶部一整行。
+   原来那行选中时才出现，桌面面板会从 550px 跳到 587.6px。 */
+.filter-facet-selected {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin-bottom: 0.7rem;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
 }
 
 .filter-selected-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    max-width: 100%;
-    padding: 0.18rem 0.45rem 0.18rem 0.55rem;
+    gap: 0.28rem;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 96px;
+    height: 18px;
+    padding: 0 0.38rem 0 0.48rem;
     border: 0;
     border-radius: 999px;
     background: var(--chip-plate);
     box-shadow: inset 0 1px 0 var(--sheen-matte);
     color: var(--ink-2);
     font: inherit;
-    font-size: 0.72rem;
-    line-height: 1.4;
+    font-size: 0.66rem;
+    line-height: 1.2;
     cursor: pointer;
+}
+
+.filter-selected-label {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -7364,8 +7378,18 @@ html.card-preview-mode [data-card] {
 }
 
 .filter-selected-x {
+    flex: none;
     color: var(--ink-3);
-    font-size: 0.9em;
+    font-size: 0.95em;
+    line-height: 1;
+}
+
+/* 超过两枚折成 +N：标题行不换行，所以选中多少项都不改高度 */
+.filter-selected-more {
+    flex: none;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
     line-height: 1;
 }
 
@@ -7388,6 +7412,8 @@ html.card-preview-mode [data-card] {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    /* chip 进标题行后高度一律锁 20px：空态与选中态的 panel 高度必须相等 */
+    min-height: 20px;
     margin-bottom: 0.4rem;
 }
 
@@ -7626,6 +7652,13 @@ html.card-preview-mode [data-card] {
     }
 
     .filter-facet-head {
+        min-height: 24px;
         margin-bottom: 0.5rem;
+    }
+
+    /* 触屏上移除 chip 也要够大；同样锁高，出现时不撑标题行 */
+    .filter-selected-chip {
+        height: 24px;
+        font-size: 0.72rem;
     }
 }

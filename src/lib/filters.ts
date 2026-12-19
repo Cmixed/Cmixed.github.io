@@ -97,6 +97,7 @@ function renderFacet(facet: FilterFacet): string {
   )}" aria-labelledby="${id}">
     <div class="filter-facet-head">
         <h3 class="filter-facet-title" id="${id}">${escapeXml(facet.label)}</h3>
+        <div class="filter-facet-selected" data-selected-for="${escapeXml(facet.key)}" hidden></div>
     </div>
     <div class="filter-values">${values}</div>
   </section>`;
@@ -120,7 +121,6 @@ export function renderFilterPanel(opts: FilterPanelOptions): string {
         </div>
         <button type="button" class="list-filters-close" id="filterClose" aria-label="关闭筛选">&times;</button>
     </div>
-    <div class="list-filters-selected" id="filterSelected" hidden></div>
     <div class="list-filters-scroll" id="filterScroll">
         <div class="filter-facets" id="filterFacets">${opts.facets
           .map((facet) => renderFacet(facet))

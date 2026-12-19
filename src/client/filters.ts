@@ -46,7 +46,6 @@
 
     const countEl = document.getElementById('filterCount');
     const clearEl = document.getElementById('filterClear') as HTMLButtonElement | null;
-    const selectedEl = document.getElementById('filterSelected');
     const toggleEl = document.getElementById(opts.toggleId ?? 'filterToggle');
     const unit = panel.dataset.unit || '篇';
     const matchesQuery = opts.matchesQuery ?? (() => true);
@@ -55,9 +54,14 @@
     const valuesByCard = new Map<HTMLElement, Map<string, Set<string>>>();
 
     const facets: Facet[] = [];
+    /* 已选 chip 挂在各自分面的标题右侧 —— 原来面板顶部那一行会在选中时
+       凭空多出 33px，把整个托盘撑高。标题行高度恒定，chip 再出现也不动版式。 */
+    const selectedBoxes = new Map<string, HTMLElement>();
     panel.querySelectorAll<HTMLElement>('.filter-facet[data-facet]').forEach((section) => {
       const key = section.dataset.facet || '';
       if (!key) return;
+      const box = section.querySelector<HTMLElement>('.filter-facet-selected');
+      if (box) selectedBoxes.set(key, box);
       const buttons = Array.from(section.querySelectorAll<HTMLButtonElement>('.filter-value'));
       const values = new Set(buttons.map((b) => b.dataset.value || '').filter(Boolean));
       facets.push({
@@ -133,32 +137,56 @@
       return button.querySelector('.list-chip-text')?.textContent?.trim() || '';
     }
 
+    /* 分面标题右侧只放得下两枚小 chip，再多折成 +N —— 绝不换行，
+       否则「选中 → 标题行长高」会把刚修掉的跳动又带回来。 */
+    const MAX_VISIBLE_CHIPS = 2;
+
+    function labelOfValue(facet: Facet, value: string): string {
+      const source = facet.buttons.find((b) => b.dataset.value === value);
+      return source ? labelOf(source) : value;
+    }
+
     function updateSelected(): void {
-      if (!selectedEl) return;
-      selectedEl.textContent = '';
       let total = 0;
       for (const facet of facets) {
-        const selected = state.get(facet.key);
-        if (!selected || selected.size === 0) continue;
-        total += selected.size;
-        for (const value of selected) {
-          const source = facet.buttons.find((b) => b.dataset.value === value);
+        const box = selectedBoxes.get(facet.key);
+        if (!box) continue;
+        box.textContent = '';
+        const selected = state.get(facet.key) ?? new Set<string>();
+        /* 按分面原始顺序出 chip：点选先后不改变位置，抽掉一枚时余下不换位。 */
+        const values = facet.buttons
+          .map((button) => button.dataset.value || '')
+          .filter((value) => selected.has(value));
+        total += values.length;
+        for (const value of values.slice(0, MAX_VISIBLE_CHIPS)) {
           const chip = document.createElement('button');
           chip.type = 'button';
           chip.className = 'filter-selected-chip';
           chip.dataset.removeFacet = facet.key;
           chip.dataset.removeValue = value;
-          chip.setAttribute('aria-label', `移除筛选：${source ? labelOf(source) : value}`);
-          chip.textContent = source ? labelOf(source) : value;
+          chip.setAttribute('aria-label', `移除筛选：${labelOfValue(facet, value)}`);
+          const text = document.createElement('span');
+          text.className = 'filter-selected-label';
+          text.textContent = labelOfValue(facet, value);
+          chip.appendChild(text);
           const close = document.createElement('span');
           close.className = 'filter-selected-x';
           close.setAttribute('aria-hidden', 'true');
           close.textContent = '×';
           chip.appendChild(close);
-          selectedEl.appendChild(chip);
+          box.appendChild(chip);
         }
+        if (values.length > MAX_VISIBLE_CHIPS) {
+          const rest = values.slice(MAX_VISIBLE_CHIPS).map((v) => labelOfValue(facet, v));
+          const more = document.createElement('span');
+          more.className = 'filter-selected-more';
+          more.textContent = `+${rest.length}`;
+          more.title = rest.join('、');
+          more.setAttribute('aria-label', `另有 ${rest.join('、')} 已选`);
+          box.appendChild(more);
+        }
+        box.hidden = values.length === 0;
       }
-      selectedEl.hidden = total === 0;
       if (clearEl) clearEl.hidden = total === 0;
       toggleEl?.toggleAttribute('data-filtered', total > 0);
     }
@@ -238,7 +266,8 @@
       }
     }
 
-    selectedEl?.addEventListener('click', (event) => {
+    /* chip 现在分散在每个分面的标题里，统一在面板上委托。 */
+    panel.addEventListener('click', (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       const chip = target.closest<HTMLElement>('[data-remove-facet]');
